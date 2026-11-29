@@ -1,6 +1,6 @@
 # Status
 
-Generated 2026-11-28 23:43 UTC by `scripts/status.sh`. Do not edit by hand.
+Generated 2026-11-29 16:44 UTC by `scripts/status.sh`. Do not edit by hand.
 
 ## Packages
 
@@ -17,7 +17,7 @@ Generated 2026-11-28 23:43 UTC by `scripts/status.sh`. Do not edit by hand.
 | repo | open issues | open PRs |
 |---|---|---|
 | phoenixmldb-core | 0 | 2 |
-| phoenixmldb-xquery | 0 | 1 |
+| phoenixmldb-xquery | 0 | unreadable |
 | phoenixmldb-xslt | 3 | 0 |
 | phoenixmldb-cli | unreadable | unreadable |
 
@@ -38,7 +38,7 @@ Generated 2026-11-28 23:43 UTC by `scripts/status.sh`. Do not edit by hand.
 
 **phoenixmldb-xquery**
 
-- [453] fn:innermost and fn:outermost compare nodes, not ids, in the ancestor test
+- [454] Document order after an update: the store orders a tree that an update changed
 
 ## Defect register
 
