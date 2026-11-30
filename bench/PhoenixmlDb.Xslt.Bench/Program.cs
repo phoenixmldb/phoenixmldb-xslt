@@ -113,11 +113,21 @@ if (args.Length > 0 && args[0] == "apply-probe")
     return 0;
 }
 
+// "scaling-check" → each ScalingBenchmarks case once, outside BenchmarkDotNet: checks that its
+// output is the expected one.
+if (args.Length > 0 && args[0] == "scaling-check")
+{
+    ScalingBenchmarks.Check();
+    return 0;
+}
+
 // "apply" → ApplyTimeBenchmarks: the time to apply a compiled, validator-shaped stylesheet.
 // It runs in-process, on the runtime of this build (run the net8.0 and net10.0 builds in turn),
 // so that BenchmarkDotNet does not generate and rebuild a child project. The remaining
 // arguments go to BenchmarkDotNet (--filter, --artifacts, --job dry ...).
-if (args.Length > 0 && args[0] == "apply")
+// "scaling" → the ScalingBenchmarks classes, with the same job. Give it a --filter: with several
+// classes and no filter, BenchmarkDotNet asks which ones to run.
+if (args.Length > 0 && args[0] is "apply" or "scaling")
 {
     var applyConfig = ManualConfig.CreateMinimumViable()
         .AddLogger(ConsoleLogger.Default)
@@ -128,7 +138,8 @@ if (args.Length > 0 && args[0] == "apply")
             .WithToolchain(new BenchmarkDotNet.Toolchains.InProcess.Emit.InProcessEmitToolchain(TimeSpan.FromMinutes(30), logOutput: true))
             .WithStrategy(BenchmarkDotNet.Engines.RunStrategy.Monitoring)
             .WithLaunchCount(1).WithWarmupCount(2).WithIterationCount(7));
-    BenchmarkSwitcher.FromTypes([typeof(ApplyTimeBenchmarks)]).Run(args[1..], applyConfig);
+    Type[] types = args[0] == "scaling" ? ScalingBenchmarks.Types : [typeof(ApplyTimeBenchmarks)];
+    BenchmarkSwitcher.FromTypes(types).Run(args[1..], applyConfig);
     return 0;
 }
 
