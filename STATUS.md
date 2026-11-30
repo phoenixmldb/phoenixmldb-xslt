@@ -1,6 +1,6 @@
 # Status
 
-Generated 2026-11-29 16:44 UTC by `scripts/status.sh`. Do not edit by hand.
+Generated 2026-11-30 00:23 UTC by `scripts/status.sh`. Do not edit by hand.
 
 ## Packages
 
@@ -17,14 +17,28 @@ Generated 2026-11-29 16:44 UTC by `scripts/status.sh`. Do not edit by hand.
 | repo | open issues | open PRs |
 |---|---|---|
 | phoenixmldb-core | 0 | 2 |
-| phoenixmldb-xquery | 0 | unreadable |
-| phoenixmldb-xslt | 3 | 0 |
+| phoenixmldb-xquery | 5 | 0 |
+| phoenixmldb-xslt | 9 | 0 |
 | phoenixmldb-cli | unreadable | unreadable |
 
 ### Open issues
 
+**phoenixmldb-xquery**
+
+- [459] Replace exponential full-text window combination search
+- [458] Stream FLWOR bindings and short-circuit fn:head
+- [457] Avoid quadratic copying in map:merge duplicates=combine
+- [456] Bound and share regex compilation across all functions
+- [455] Index full-text postings for efficient document removal
+
 **phoenixmldb-xslt**
 
+- [674] Performance: add benchmarks for keys, ids, patterns, template lookup, and transform()
+- [673] Performance: eliminate avoidable materialization in hot node traversals
+- [672] Performance: remove redundant XML DOM parse from transform() results
+- [671] Performance: bucket template rules for faster matching
+- [670] Performance: avoid full-tree rescans for positional pattern predicates
+- [669] Performance: cache per-tree key() and id() lookup indexes
 - [582] Schxslt2 transpiled XSLT 3.0 with streaming passing (after an edit) strict streamability analyis of Saxon EE and of go-xml doesn't stream with PhoenixmlDb.Xslt
 - [445] Nightly regression report
 - [13] Backlog triage: 57 failing W3C XSLT cases (11,461/11,518 applicable pass)
@@ -35,10 +49,6 @@ Generated 2026-11-29 16:44 UTC by `scripts/status.sh`. Do not edit by hand.
 
 - [60] CompareDocumentOrder asks the store for the order of a tree that an update changed (IXdmDocumentOrder) — Core 2.8.0
 - [54] build: SDK 11, and ship net11.0 next to net8.0 and net10.0
-
-**phoenixmldb-xquery**
-
-- [454] Document order after an update: the store orders a tree that an update changed
 
 ## Defect register
 
