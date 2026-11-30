@@ -1,6 +1,6 @@
 # Status
 
-Generated 2026-11-30 00:23 UTC by `scripts/status.sh`. Do not edit by hand.
+Generated 2026-11-30 19:24 UTC by `scripts/status.sh`. Do not edit by hand.
 
 ## Packages
 
@@ -16,12 +16,19 @@ Generated 2026-11-30 00:23 UTC by `scripts/status.sh`. Do not edit by hand.
 
 | repo | open issues | open PRs |
 |---|---|---|
-| phoenixmldb-core | 0 | 2 |
+| phoenixmldb-core | 4 | 0 |
 | phoenixmldb-xquery | 5 | 0 |
 | phoenixmldb-xslt | 9 | 0 |
 | phoenixmldb-cli | unreadable | unreadable |
 
 ### Open issues
+
+**phoenixmldb-core**
+
+- [64] Performance: avoid a 256 MiB-stack OS thread per XInclude expansion
+- [63] Performance: bound in-flight schema compilations in SchemaCache
+- [62] Performance: avoid eagerly duplicating ancestor string values during XML parsing
+- [61] Security: honor disabled XInclude processing and restrict local includes
 
 **phoenixmldb-xquery**
 
@@ -44,11 +51,6 @@ Generated 2026-11-30 00:23 UTC by `scripts/status.sh`. Do not edit by hand.
 - [13] Backlog triage: 57 failing W3C XSLT cases (11,461/11,518 applicable pass)
 
 ### Open PRs
-
-**phoenixmldb-core**
-
-- [60] CompareDocumentOrder asks the store for the order of a tree that an update changed (IXdmDocumentOrder) — Core 2.8.0
-- [54] build: SDK 11, and ship net11.0 next to net8.0 and net10.0
 
 ## Defect register
 
