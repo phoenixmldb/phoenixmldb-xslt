@@ -1,12 +1,12 @@
 # Status
 
-Generated 2026-12-02 02:49 UTC by `scripts/status.sh`. Do not edit by hand.
+Generated 2026-12-03 07:37 UTC by `scripts/status.sh`. Do not edit by hand.
 
 ## Packages
 
 | package | published | repo version | state |
 |---|---|---|---|
-| `PhoenixmlDb.Core` | 2.7.0 | 2.7.0 | current |
+| `PhoenixmlDb.Core` | 2.8.0 | 2.8.0 | current |
 | `PhoenixmlDb.XQuery` | 3.2.0 | 3.2.0 | current |
 | `PhoenixmlDb.Xslt` | 3.2.0 | 3.2.0 | current |
 | `xquery4` | 3.2.0 | 3.2.0 | current |
