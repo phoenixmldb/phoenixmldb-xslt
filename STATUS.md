@@ -1,6 +1,6 @@
 # Status
 
-Generated 2026-12-03 07:37 UTC by `scripts/status.sh`. Do not edit by hand.
+Generated 2026-12-04 09:43 UTC by `scripts/status.sh`. Do not edit by hand.
 
 ## Packages
 
@@ -16,9 +16,9 @@ Generated 2026-12-03 07:37 UTC by `scripts/status.sh`. Do not edit by hand.
 
 | repo | open issues | open PRs |
 |---|---|---|
-| phoenixmldb-core | 4 | 0 |
+| phoenixmldb-core | 2 | 0 |
 | phoenixmldb-xquery | 5 | 0 |
-| phoenixmldb-xslt | 9 | 0 |
+| phoenixmldb-xslt | 9 | 1 |
 | phoenixmldb-cli | unreadable | unreadable |
 
 ### Open issues
@@ -26,9 +26,7 @@ Generated 2026-12-03 07:37 UTC by `scripts/status.sh`. Do not edit by hand.
 **phoenixmldb-core**
 
 - [64] Performance: avoid a 256 MiB-stack OS thread per XInclude expansion
-- [63] Performance: bound in-flight schema compilations in SchemaCache
 - [62] Performance: avoid eagerly duplicating ancestor string values during XML parsing
-- [61] Security: honor disabled XInclude processing and restrict local includes
 
 **phoenixmldb-xquery**
 
@@ -51,6 +49,10 @@ Generated 2026-12-03 07:37 UTC by `scripts/status.sh`. Do not edit by hand.
 - [13] Backlog triage: 57 failing W3C XSLT cases (11,461/11,518 applicable pass)
 
 ### Open PRs
+
+**phoenixmldb-xslt**
+
+- [676] build: Bump the phoenixmldb-engines group with 1 update
 
 ## Defect register
 
