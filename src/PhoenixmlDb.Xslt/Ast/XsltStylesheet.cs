@@ -108,6 +108,9 @@ public sealed class XsltStylesheet
     /// </summary>
     public HashSet<(QName Name, int Arity)> AbstractFunctionKeys { get; init; } = new();
 
+    /// <summary>Functions the host supplied at compile time (<see cref="XsltCompileOptions.HostFunctions"/>).</summary>
+    internal List<XsltHostFunction> HostFunctions { get; } = new();
+
     /// <summary>
     /// The abstract templates and functions of used packages, kept with their declarations so
     /// that a package using this one can override them (§3.5.3.3): only their names were kept,

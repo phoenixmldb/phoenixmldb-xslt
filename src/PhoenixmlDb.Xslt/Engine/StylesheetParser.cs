@@ -50,6 +50,9 @@ public sealed partial class StylesheetParser
     /// </summary>
     internal TimeSpan? RegexMatchTimeout { get; init; }
 
+    /// <summary>Host-supplied functions; set on each stylesheet this parser returns.</summary>
+    internal IReadOnlyList<XsltHostFunction>? HostFunctions { get; init; }
+
     // A stylesheet module on disk, as far as this parser may know: under a resource policy a
     // module the policy refuses to import reads as not found, so an import attempt cannot be
     // used to learn whether a file outside the policy exists.
@@ -468,6 +471,10 @@ public sealed partial class StylesheetParser
 
         // User-namespace function: must be declared as xsl:function
         if (stylesheet.Functions.ContainsKey((name, arity)))
+            return;
+
+        if (stylesheet.HostFunctions.Any(h => h.Arity == arity && h.LocalName == name.LocalName
+                && StylesheetParser.ResolveNamespaceUri(h.NamespaceUri) == name.Namespace))
             return;
 
         // Check if ANY arity exists for this function name (for better error message)
