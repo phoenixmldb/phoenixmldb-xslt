@@ -1149,6 +1149,13 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
                 lib.RegisterPrefix(xsltFunc.Name.Prefix, xsltFunc.Name.Namespace);
         }
 
+        foreach (var host in stylesheet.HostFunctions)
+        {
+            var hostNs = StylesheetParser.ResolveNamespaceUri(host.NamespaceUri);
+            lib.RegisterNamespaceUri(host.NamespaceUri, hostNs);
+            lib.Register(new XsltHostFunctionAdapter(host, new QName(hostNs, host.LocalName)));
+        }
+
         // An abstract function exists as a component but has no body. Registering nothing left
         // the call site reporting "function not found" — a name nothing declares — where the
         // answer is the dynamic XTDE3052 (accept-041b/c, accept-901..904).

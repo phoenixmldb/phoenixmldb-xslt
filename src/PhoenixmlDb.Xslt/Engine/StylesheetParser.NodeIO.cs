@@ -71,6 +71,8 @@ public sealed partial class StylesheetParser
         if (!isLibraryPackage)
             ValidateNoAbstractComponents(stylesheet);
         ValidateOutputCharacterMapReferences(stylesheet);
+        if (HostFunctions != null)
+            stylesheet.HostFunctions.AddRange(HostFunctions);
         ValidatePatternFunctionReferences(stylesheet);
         ValidateCallsToInaccessibleFunctions(stylesheet);
         ValidateStreamableTemplates(stylesheet);
@@ -98,6 +100,8 @@ public sealed partial class StylesheetParser
         stylesheet.AtomicTypeReferences.AddRange(_atomicTypeReferences);
         ValidateDecimalFormats(stylesheet);
         ValidateAttributeSetReferences(stylesheet);
+        if (HostFunctions != null)
+            stylesheet.HostFunctions.AddRange(HostFunctions);
         ValidatePatternFunctionReferences(stylesheet);
         ValidateCallsToInaccessibleFunctions(stylesheet);
         ValidateStreamableTemplates(stylesheet);

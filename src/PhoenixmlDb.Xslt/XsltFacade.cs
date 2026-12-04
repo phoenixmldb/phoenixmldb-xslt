@@ -399,6 +399,12 @@ public sealed class XsltTransformer
     public TimeSpan? RegexMatchTimeout { get; set; }
 
     /// <summary>
+    /// Functions the host supplies to stylesheets loaded by this transformer; see
+    /// <see cref="XsltCompileOptions.HostFunctions"/>. Set before loading. Default: none.
+    /// </summary>
+    public IReadOnlyList<XsltHostFunction>? HostFunctions { get; set; }
+
+    /// <summary>
     /// Longest string one string-building operation may produce; see
     /// <see cref="XsltTransformOptions.MaxStringLength"/>. Default: <c>null</c> (no limit).
     /// </summary>
@@ -573,6 +579,7 @@ public sealed class XsltTransformer
             PreloadedResources = PreloadedResources,
             XQueryModules = XQueryModules,
             RegexMatchTimeout = RegexMatchTimeout,
+            HostFunctions = HostFunctions,
             StaticParameters = staticParams,
             PackageVersionResolution = packageVersionResolution,
             SchemaProvider = SchemaProvider,

@@ -52,6 +52,14 @@ public sealed class XsltCompileOptions
     public TimeSpan? RegexMatchTimeout { get; init; }
 
     /// <summary>
+    /// Functions the host supplies, callable from the stylesheet's XPath by the namespace URI they
+    /// declare (by prefix once the stylesheet binds it, or as <c>Q{uri}name</c>). They are known to
+    /// the static checks, so a call of one is not XPST0017. Immutable once compiled; the compiled
+    /// stylesheet shares them among its transformers, so the delegates must be thread-safe.
+    /// </summary>
+    public IReadOnlyList<XsltHostFunction>? HostFunctions { get; init; }
+
+    /// <summary>
     /// Values for the stylesheet's static parameters (<c>xsl:param static="yes"</c>), by local
     /// name, as XPath literals or plain strings. Each transformer from
     /// <see cref="CompiledStylesheet.CreateTransformer"/> also gets them as global parameters.
@@ -217,8 +225,8 @@ public sealed class CompiledStylesheet
         var xqueryModules = options.XQueryModules?.ToDictionary(kv => kv.Key, kv => kv.Value.ToList(), StringComparer.Ordinal);
         var exprParser = new XQueryExpressionParser();
         var parser = packageCatalog != null
-            ? new StylesheetParser(exprParser, packageCatalog) { AllowDtdProcessing = options.AllowDtdProcessing, SchemaAware = options.SchemaAware, ResourcePolicy = options.ResourcePolicy, PreloadedResources = effectivePreload, VersionResolution = options.PackageVersionResolution, XQueryModules = xqueryModules, RegexMatchTimeout = options.RegexMatchTimeout }
-            : new StylesheetParser(exprParser) { AllowDtdProcessing = options.AllowDtdProcessing, SchemaAware = options.SchemaAware, ResourcePolicy = options.ResourcePolicy, PreloadedResources = effectivePreload, VersionResolution = options.PackageVersionResolution, XQueryModules = xqueryModules, RegexMatchTimeout = options.RegexMatchTimeout };
+            ? new StylesheetParser(exprParser, packageCatalog) { AllowDtdProcessing = options.AllowDtdProcessing, SchemaAware = options.SchemaAware, ResourcePolicy = options.ResourcePolicy, PreloadedResources = effectivePreload, VersionResolution = options.PackageVersionResolution, XQueryModules = xqueryModules, RegexMatchTimeout = options.RegexMatchTimeout, HostFunctions = options.HostFunctions }
+            : new StylesheetParser(exprParser) { AllowDtdProcessing = options.AllowDtdProcessing, SchemaAware = options.SchemaAware, ResourcePolicy = options.ResourcePolicy, PreloadedResources = effectivePreload, VersionResolution = options.PackageVersionResolution, XQueryModules = xqueryModules, RegexMatchTimeout = options.RegexMatchTimeout, HostFunctions = options.HostFunctions };
 
         // The parse, including static expressions (use-when, static variables) that may be slow,
         // runs on the large-stack thread and does NOT hold the calling thread. After the HTTP
