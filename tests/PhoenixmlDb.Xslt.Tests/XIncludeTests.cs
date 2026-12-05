@@ -55,7 +55,7 @@ public sealed class XIncludeTests : IDisposable
 
         var transformer = new XsltTransformer();
         transformer.SetSourceDocumentUri(FileUri(masterPath));
-        transformer.EnableXInclude();
+        transformer.EnableXInclude(resolver: new PhoenixmlDb.Core.Xml.LocalFileResourceResolver { AllowedRoots = [_dir] });
         await transformer.LoadStylesheetAsync(ss, new Uri("file:///tmp/xi/style.xsl"));
 
         var result = (await transformer.TransformAsync(master)).Trim();
@@ -85,7 +85,7 @@ public sealed class XIncludeTests : IDisposable
 
         var transformer = new XsltTransformer();
         transformer.SetSourceDocumentUri(FileUri(masterPath));
-        transformer.EnableXInclude();
+        transformer.EnableXInclude(resolver: new PhoenixmlDb.Core.Xml.LocalFileResourceResolver { AllowedRoots = [_dir] });
         await transformer.LoadStylesheetAsync(ss, new Uri("file:///tmp/xi/style.xsl"));
 
         var result = (await transformer.TransformAsync(master)).Trim();
