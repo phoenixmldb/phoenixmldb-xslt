@@ -40,7 +40,7 @@ public sealed class SourceXIncludeUnderPolicyTests : IDisposable
               <xsl:template match="/"><out><xsl:value-of select="."/></out></xsl:template>
             </xsl:stylesheet>
             """, new Uri("urn:test:main.xsl"));
-        transformer.EnableXInclude();
+        transformer.EnableXInclude(resolver: new PhoenixmlDb.Core.Xml.LocalFileResourceResolver { AllowedRoots = [_dir] });
         transformer.SetSourceDocumentUri(new Uri(Path.Combine(_allowed, "source.xml")));
         try
         {

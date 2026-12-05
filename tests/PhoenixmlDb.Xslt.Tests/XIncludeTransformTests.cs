@@ -42,11 +42,12 @@ public sealed class XIncludeTransformTests : IDisposable
         var t = new XsltTransformer();
         await t.LoadStylesheetAsync(xslt);
         t.SetSourceDocumentUri(new Uri(srcPath));
-        t.EnableXInclude();
+        t.EnableXInclude(resolver: new PhoenixmlDb.Core.Xml.LocalFileResourceResolver { AllowedRoots = [_dir] });
 
         var src = await File.ReadAllTextAsync(srcPath);
         var ex = await Assert.ThrowsAsync<XsltException>(() =>
             t.TransformAsync(src));
-        ex.Message.Should().Contain("missing.xml");
+        // The message no longer names the file: that would tell a caller which paths exist.
+        ex.Message.Should().Contain("could not read a local file");
     }
 }
