@@ -1,6 +1,6 @@
 # Status
 
-Generated 2026-12-04 09:43 UTC by `scripts/status.sh`. Do not edit by hand.
+Generated 2026-12-07 18:34 UTC by `scripts/status.sh`. Do not edit by hand.
 
 ## Packages
 
@@ -18,7 +18,7 @@ Generated 2026-12-04 09:43 UTC by `scripts/status.sh`. Do not edit by hand.
 |---|---|---|
 | phoenixmldb-core | 2 | 0 |
 | phoenixmldb-xquery | 5 | 0 |
-| phoenixmldb-xslt | 9 | 1 |
+| phoenixmldb-xslt | 10 | 0 |
 | phoenixmldb-cli | unreadable | unreadable |
 
 ### Open issues
@@ -38,6 +38,7 @@ Generated 2026-12-04 09:43 UTC by `scripts/status.sh`. Do not edit by hand.
 
 **phoenixmldb-xslt**
 
+- [680] XPST0008 and XTSE0650 are raised at run time, not when the stylesheet is compiled
 - [674] Performance: add benchmarks for keys, ids, patterns, template lookup, and transform()
 - [673] Performance: eliminate avoidable materialization in hot node traversals
 - [672] Performance: remove redundant XML DOM parse from transform() results
@@ -49,10 +50,6 @@ Generated 2026-12-04 09:43 UTC by `scripts/status.sh`. Do not edit by hand.
 - [13] Backlog triage: 57 failing W3C XSLT cases (11,461/11,518 applicable pass)
 
 ### Open PRs
-
-**phoenixmldb-xslt**
-
-- [676] build: Bump the phoenixmldb-engines group with 1 update
 
 ## Defect register
 
