@@ -1278,7 +1278,16 @@ public sealed class XsltTestRunner
                 // hrefs resolve against the source base URI, and EnableXInclude's contract
                 // requires one to be set.
                 if (testCase.Environment.PrincipalSourceXInclude)
-                    transformer.EnableXInclude();
+                {
+                    // Core denies local reads unless a root is allowed; the suite's own
+                    // fixtures live beside the principal source.
+                    var root = Path.GetDirectoryName(Path.GetFullPath(
+                        testCase.Environment.PrincipalSource ?? ""));
+                    transformer.EnableXInclude(resolver: new PhoenixmlDb.Core.Xml.LocalFileResourceResolver
+                    {
+                        AllowedRoots = root is null ? [] : [root],
+                    });
+                }
 
                 // Set source select expression if specified (e.g., select="/doc" to use doc element as initial context)
                 if (testCase.Environment.PrincipalSourceSelect != null)
