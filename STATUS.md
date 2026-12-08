@@ -1,6 +1,6 @@
 # Status
 
-Generated 2026-12-07 19:47 UTC by `scripts/status.sh`. Do not edit by hand.
+Generated 2026-12-08 18:39 UTC by `scripts/status.sh`. Do not edit by hand.
 
 ## Packages
 
@@ -16,7 +16,7 @@ Generated 2026-12-07 19:47 UTC by `scripts/status.sh`. Do not edit by hand.
 
 | repo | open issues | open PRs |
 |---|---|---|
-| phoenixmldb-core | 2 | 0 |
+| phoenixmldb-core | 4 | 0 |
 | phoenixmldb-xquery | 5 | 0 |
 | phoenixmldb-xslt | 10 | 0 |
 | phoenixmldb-cli | unreadable | unreadable |
@@ -25,6 +25,8 @@ Generated 2026-12-07 19:47 UTC by `scripts/status.sh`. Do not edit by hand.
 
 **phoenixmldb-core**
 
+- [66] XdmValue: factories for xs:date and xs:time that keep a timezone
+- [65] XmlSerializer writes a carriage return in text as a line feed
 - [64] Performance: avoid a 256 MiB-stack OS thread per XInclude expansion
 - [62] Performance: avoid eagerly duplicating ancestor string values during XML parsing
 
