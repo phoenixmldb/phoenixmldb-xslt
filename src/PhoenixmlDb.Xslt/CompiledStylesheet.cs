@@ -88,9 +88,9 @@ public sealed class XsltCompileOptions
 }
 
 /// <summary>
-/// A stylesheet compiled once, for any number of transformations. It is read only after it is
-/// compiled, and all its members are thread-safe: transformers from
-/// <see cref="CreateTransformer"/> can use it at the same time, on any threads.
+/// A stylesheet compiled once, for any number of transformations. One compiled stylesheet can run
+/// many transformations at the same time: each transformer from <see cref="CreateTransformer"/>
+/// runs its own, and the compiled stylesheet is only read while they run.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -99,13 +99,20 @@ public sealed class XsltCompileOptions
 /// stylesheet is not compiled again.
 /// </para>
 /// <para>
-/// The schema provider is shared too. Two things change it during a transformation, and so are
-/// not safe while other transformations of the stylesheet run: a transformer whose
-/// <see cref="XsltTransformer.RegexMatchTimeout"/> is lower than the compile option's (the
-/// provider's pattern limit is lowered for all its users; set the lower limit in the compile
-/// options instead), and <c>fn:load-xquery-module</c> of a module that has an
-/// <c>import schema</c>. A provider of your own in <see cref="XsltCompileOptions.SchemaProvider"/>
-/// must allow reads from several threads at once.
+/// Do not change, after the stylesheet is compiled, the <see cref="XsltCompileOptions"/> it was
+/// compiled with or what they hold: the <see cref="XsltCompileOptions.PreloadedResources"/> and the
+/// <see cref="XsltCompileOptions.XQueryModules"/> are read by the transformations while they run.
+/// </para>
+/// <para>
+/// The schema provider is shared too. A transformation that runs with a lower
+/// <see cref="XsltTransformer.RegexMatchTimeout"/> lowers the provider's pattern limit for every
+/// later transformation that uses it, and the limit stays lowered; transformations that are
+/// running at that moment keep matching safely, with the old limit or the new one. To have one
+/// limit from the start, set the lowest limit you need in the compile options. One thing changes
+/// the provider during a transformation and so is not safe while other transformations of the
+/// stylesheet run: <c>fn:load-xquery-module</c> of a module that has an <c>import schema</c>. A
+/// provider of your own in <see cref="XsltCompileOptions.SchemaProvider"/> must allow reads from
+/// several threads at once.
 /// </para>
 /// <code>
 /// var compiled = await CompiledStylesheet.CompileAsync(xslt, new Uri("file:///app/style.xsl"));
@@ -237,6 +244,10 @@ public sealed class CompiledStylesheet
             var parsed = parser.Parse(stylesheetXml, baseUri, staticParams);
             XsltTransformer.ResolveSchemaImports(parsed, baseUri, schemaProvider, options.RegexMatchTimeout, options.ResourcePolicy);
             XsltTransformer.RequireKnownSchemaTypes(parsed, schemaProvider);
+            // The provisions for a mode with typed="strict" or "lax" (XTSE3105, and a declared
+            // name matched as schema-element) use the schemas of this compile, on every entry
+            // point; no transformation changes the patterns later.
+            TypedModePatterns.Apply(parsed, schemaProvider);
             // Every name test gets its process-wide namespace id now, so no transformation
             // writes one into the compiled stylesheet later.
             CompiledNameResolution.Resolve(parsed);

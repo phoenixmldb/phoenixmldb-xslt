@@ -2029,7 +2029,7 @@ internal sealed partial class DefaultXsltExecutionContext
         // xsl:break and xsl:next-iteration are not errors: they pass through with the output the
         // try body wrote before them. Taken as errors, they rolled that output back, and no
         // xsl:catch matched, so <pos/><xsl:break/> inside xsl:try lost the pos (W3C iterate-035).
-        catch (Exception ex) when (!DeferredGlobalError.IsMarked(ex)
+        catch (Exception ex) when (!DeferredGlobalError.IsMarked(ex) && ex is not OwnerReadException
             && ex is not (BreakException or NextIterationException)
             && ex is XsltException or XQuery.Execution.XQueryRuntimeException or XQuery.Functions.XQueryException or InvalidOperationException or FormatException or OverflowException or ArgumentException or NullReferenceException or ArithmeticException)
         {

@@ -26,7 +26,7 @@ public sealed class IntersectPattern : XsltPattern
             var current = xdmNode;
             while (current.Parent is { } pid && pid != NodeId.None)
             {
-                var parent = context.NodeResolver(pid);
+                var parent = context.NodeOf(current, pid);
                 if (parent == null) break;
 
                 if (ExceptPattern.MatchesFromContext(Left, node, parent, context)

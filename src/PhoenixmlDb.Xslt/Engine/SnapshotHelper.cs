@@ -57,8 +57,10 @@ internal static class SnapshotHelper
     {
         if (store is null)
             return false;
+        // The original's attributes are read in its own store, not in the store of the copy.
+        var owner = NodeOwner.Of(element, StorelessPolicy.RunCreated(store));
         foreach (var attributeId in element.Attributes)
-            if (store.GetNode(attributeId) is XdmAttribute { LocalName: "base" } attribute
+            if (owner.Node(attributeId) is XdmAttribute { LocalName: "base" } attribute
                 && attribute.Namespace == NamespaceId.Xml)
                 return true;
         return false;
@@ -199,15 +201,14 @@ internal static class SnapshotHelper
             return item;
 
         var docId = new DocumentId(1);
+        // The originals are read in their own store, which need not be the store the copies go to.
+        var storeless = StorelessPolicy.RunCreated(store);
 
         // Build the ancestor chain from root to the target node
         var ancestors = new List<XdmNode>();
         var current = node;
-        while (current.Parent is { } parentId && parentId != NodeId.None)
+        while (OwnerReader.ParentOf(current, storeless) is { } parent)
         {
-            var parent = store.GetNode(parentId);
-            if (parent is null)
-                break;
             ancestors.Add(parent);
             current = parent;
         }
@@ -257,29 +258,26 @@ internal static class SnapshotHelper
 
                 // Copy attributes
                 var newAttrIds = new List<NodeId>();
-                foreach (var attrId in ancestorElem.Attributes)
+                foreach (var origAttr in OwnerReader.AttributesOf(ancestorElem, storeless))
                 {
-                    if (store.GetNode(attrId) is XdmAttribute origAttr)
+                    var newAttrId = store.NextId();
+                    nodeMapping?.TryAdd(origAttr.Id, newAttrId);
+                    var newAttr = new XdmAttribute
                     {
-                        var newAttrId = store.NextId();
-                        nodeMapping?.TryAdd(origAttr.Id, newAttrId);
-                        var newAttr = new XdmAttribute
-                        {
-                            Id = newAttrId,
-                            Document = docId,
-                            Parent = newElemId,
-                            Namespace = origAttr.Namespace,
-                            LocalName = origAttr.LocalName,
-                            Prefix = origAttr.Prefix,
-                            Value = origAttr.Value,
-                            TypeAnnotation = Keep ? origAttr.TypeAnnotation : Xdm.XdmTypeName.UntypedAtomic,
-                            IsId = Keep && origAttr.IsId,
-                            IsIdRef = Keep && origAttr.IsIdRef,
-                        };
-                        Remember(origAttr, newAttr, store);
-                        store.Register(newAttr);
-                        newAttrIds.Add(newAttrId);
-                    }
+                        Id = newAttrId,
+                        Document = docId,
+                        Parent = newElemId,
+                        Namespace = OwnerReader.MapNamespace(origAttr, origAttr.Namespace, store, storeless),
+                        LocalName = origAttr.LocalName,
+                        Prefix = origAttr.Prefix,
+                        Value = origAttr.Value,
+                        TypeAnnotation = Keep ? origAttr.TypeAnnotation : Xdm.XdmTypeName.UntypedAtomic,
+                        IsId = Keep && origAttr.IsId,
+                        IsIdRef = Keep && origAttr.IsIdRef,
+                    };
+                    Remember(origAttr, newAttr, store);
+                    store.Register(newAttr);
+                    newAttrIds.Add(newAttrId);
                 }
 
                 var newElem = new XdmElement
@@ -288,12 +286,12 @@ internal static class SnapshotHelper
                     Id = newElemId,
                     Document = docId,
                     Parent = previousCopyId,
-                    Namespace = ancestorElem.Namespace,
+                    Namespace = OwnerReader.MapNamespace(ancestorElem, ancestorElem.Namespace, store, storeless),
                     LocalName = ancestorElem.LocalName,
                     Prefix = ancestorElem.Prefix,
                     Attributes = newAttrIds,
                     Children = [], // Will be updated via LinkChild
-                    NamespaceDeclarations = ancestorElem.NamespaceDeclarations,
+                    NamespaceDeclarations = OwnerReader.MapDeclarations(ancestorElem, ancestorElem.NamespaceDeclarations, store, storeless),
                     TypeAnnotation = Keep ? ancestorElem.TypeAnnotation : Xdm.XdmTypeName.Untyped,
                     IsIdContent = Keep && ancestorElem.IsIdContent,
                 };
@@ -316,10 +314,12 @@ internal static class SnapshotHelper
         // visible once root() read the right focus).
         if (node is XdmAttribute targetAttr && previousCopy is XdmElement attrOwner)
         {
+            // The copies carry this store's namespace ids: compare with the target's, mapped.
+            var targetNamespace = OwnerReader.MapNamespace(targetAttr, targetAttr.Namespace, store, storeless);
             foreach (var attrId in attrOwner.Attributes)
             {
                 if (store.GetNode(attrId) is XdmAttribute copied
-                    && copied.LocalName == targetAttr.LocalName && copied.Namespace == targetAttr.Namespace)
+                    && copied.LocalName == targetAttr.LocalName && copied.Namespace == targetNamespace)
                     return copied;
             }
         }
@@ -415,6 +415,9 @@ internal static class SnapshotHelper
     private static XdmNode? DeepCopyNode(XdmNode node, NodeId parentId, DocumentId docId,
         XdmInMemoryStore store, Dictionary<NodeId, NodeId>? nodeMapping = null)
     {
+        // The original's children and attributes are read in its own store, and its namespace ids
+        // are given this store's ids for the same URIs.
+        var storeless = StorelessPolicy.RunCreated(store);
         switch (node)
         {
             case XdmDocument doc:
@@ -426,15 +429,12 @@ internal static class SnapshotHelper
 
                 foreach (var childId in doc.Children)
                 {
-                    if (store.GetNode(childId) is { } child)
+                    var copy = DeepCopyNode(OwnerReader.Required(doc, childId, storeless), newId, docId, store, nodeMapping);
+                    if (copy is not null)
                     {
-                        var copy = DeepCopyNode(child, newId, docId, store, nodeMapping);
-                        if (copy is not null)
-                        {
-                            childIds.Add(copy.Id);
-                            if (copy is XdmElement && docElemId is null)
-                                docElemId = copy.Id;
-                        }
+                        childIds.Add(copy.Id);
+                        if (copy is XdmElement && docElemId is null)
+                            docElemId = copy.Id;
                     }
                 }
 
@@ -461,41 +461,35 @@ internal static class SnapshotHelper
 
                 // Copy attributes
                 var newAttrIds = new List<NodeId>();
-                foreach (var attrId in elem.Attributes)
+                foreach (var origAttr in OwnerReader.AttributesOf(elem, storeless))
                 {
-                    if (store.GetNode(attrId) is XdmAttribute origAttr)
+                    var newAttrId = store.NextId();
+                    nodeMapping?.TryAdd(origAttr.Id, newAttrId);
+                    var newAttr = new XdmAttribute
                     {
-                        var newAttrId = store.NextId();
-                        nodeMapping?.TryAdd(origAttr.Id, newAttrId);
-                        var newAttr = new XdmAttribute
-                        {
-                            Id = newAttrId,
-                            Document = docId,
-                            Parent = newId,
-                            Namespace = origAttr.Namespace,
-                            LocalName = origAttr.LocalName,
-                            Prefix = origAttr.Prefix,
-                            Value = origAttr.Value,
-                            TypeAnnotation = Keep ? origAttr.TypeAnnotation : Xdm.XdmTypeName.UntypedAtomic,
-                            IsId = Keep && origAttr.IsId,
-                            IsIdRef = Keep && origAttr.IsIdRef,
-                        };
-                        Remember(origAttr, newAttr, store);
-                        store.Register(newAttr);
-                        newAttrIds.Add(newAttrId);
-                    }
+                        Id = newAttrId,
+                        Document = docId,
+                        Parent = newId,
+                        Namespace = OwnerReader.MapNamespace(origAttr, origAttr.Namespace, store, storeless),
+                        LocalName = origAttr.LocalName,
+                        Prefix = origAttr.Prefix,
+                        Value = origAttr.Value,
+                        TypeAnnotation = Keep ? origAttr.TypeAnnotation : Xdm.XdmTypeName.UntypedAtomic,
+                        IsId = Keep && origAttr.IsId,
+                        IsIdRef = Keep && origAttr.IsIdRef,
+                    };
+                    Remember(origAttr, newAttr, store);
+                    store.Register(newAttr);
+                    newAttrIds.Add(newAttrId);
                 }
 
                 // Deep copy children
                 var childIds = new List<NodeId>();
                 foreach (var childId in elem.Children)
                 {
-                    if (store.GetNode(childId) is { } child)
-                    {
-                        var copy = DeepCopyNode(child, newId, docId, store, nodeMapping);
-                        if (copy is not null)
-                            childIds.Add(copy.Id);
-                    }
+                    var copy = DeepCopyNode(OwnerReader.Required(elem, childId, storeless), newId, docId, store, nodeMapping);
+                    if (copy is not null)
+                        childIds.Add(copy.Id);
                 }
 
                 var newElem = new XdmElement
@@ -504,12 +498,12 @@ internal static class SnapshotHelper
                     Id = newId,
                     Document = docId,
                     Parent = parentId,
-                    Namespace = elem.Namespace,
+                    Namespace = OwnerReader.MapNamespace(elem, elem.Namespace, store, storeless),
                     LocalName = elem.LocalName,
                     Prefix = elem.Prefix,
                     Attributes = newAttrIds,
                     Children = childIds,
-                    NamespaceDeclarations = elem.NamespaceDeclarations,
+                    NamespaceDeclarations = OwnerReader.MapDeclarations(elem, elem.NamespaceDeclarations, store, storeless),
                     TypeAnnotation = Keep ? elem.TypeAnnotation : Xdm.XdmTypeName.Untyped,
                     IsIdContent = Keep && elem.IsIdContent,
                 };
@@ -574,7 +568,7 @@ internal static class SnapshotHelper
                     Id = newId,
                     Document = docId,
                     Parent = parentId,
-                    Namespace = attr.Namespace,
+                    Namespace = OwnerReader.MapNamespace(attr, attr.Namespace, store, storeless),
                     LocalName = attr.LocalName,
                     Prefix = attr.Prefix,
                     Value = attr.Value,

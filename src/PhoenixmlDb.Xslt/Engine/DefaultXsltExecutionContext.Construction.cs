@@ -684,19 +684,26 @@ internal sealed partial class DefaultXsltExecutionContext
             {
                 attrNsId = _nodeStore!.InternNamespace(prefixUri);
             }
-            var attr = new XdmAttribute
+            // A parentless attribute is a node of its own: an id, a tree ordinal and a store
+            // (FreeValues), so its namespace id is read in the store that interned it, and two
+            // such attributes are two nodes.
+            XdmAttribute attr;
+            using (FreeValues.OpenTree(_nodeStore))
             {
-                Document = DocumentId.None,
-                LocalName = localName,
-                Prefix = prefix,
-                Namespace = attrNsId,
-                Value = value,
-                Id = NodeId.None,
-                Parent = NodeId.None,
-                // The type the type attribute named, so that attribute(*, T) matches it and its
-                // typed value is of T. It was validated and left untyped.
-                TypeAnnotation = attributeAnnotation ?? Xdm.XdmTypeName.UntypedAtomic,
-            };
+                attr = FreeValues.Register(_nodeStore, new XdmAttribute
+                {
+                    Document = DocumentId.None,
+                    LocalName = localName,
+                    Prefix = prefix,
+                    Namespace = attrNsId,
+                    Value = value,
+                    Id = FreeValues.NextId(_nodeStore),
+                    Parent = NodeId.None,
+                    // The type the type attribute named, so that attribute(*, T) matches it and its
+                    // typed value is of T. It was validated and left untyped.
+                    TypeAnnotation = attributeAnnotation ?? Xdm.XdmTypeName.UntypedAtomic,
+                });
+            }
             if (attributeAnnotation is not null && _nodeStore is not null)
                 XQuery.Execution.TypeCastHelper.AnnotatingStores.AddOrUpdate(attr, _nodeStore);
             AppendToSeqAccumulator(attr);
@@ -1726,7 +1733,7 @@ internal sealed partial class DefaultXsltExecutionContext
         // onto the open frame there. Mirrors CreateElementCoreAsync.
         var tcForThisElement = _activeTreeConstructor;
         if (tcForThisElement != null)
-            TcOpenElement(tcForThisElement, elemName, cdataNsUri);
+            TcOpenElement(tcForThisElement, elemName, cdataNsUri, () => attributes.Count + (attrSetBuffer?.Length ?? 0));
         EnterContentInPlace();
         var contentCompleted = false;
         try

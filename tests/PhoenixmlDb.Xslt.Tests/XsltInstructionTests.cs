@@ -227,6 +227,7 @@ public class XsltInstructionTests
                 <xsl:template match="item">
                     <xsl:call-template name="formatItem"/>
                 </xsl:template>
+                <xsl:template name="formatItem"><xsl:param name="value"/><xsl:param name="label"/></xsl:template>
             </xsl:stylesheet>
             """;
 
@@ -252,6 +253,7 @@ public class XsltInstructionTests
                         <xsl:with-param name="label" select="'Item'"/>
                     </xsl:call-template>
                 </xsl:template>
+                <xsl:template name="formatItem"><xsl:param name="value"/><xsl:param name="label"/></xsl:template>
             </xsl:stylesheet>
             """;
 

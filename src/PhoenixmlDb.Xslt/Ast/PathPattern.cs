@@ -193,7 +193,7 @@ public sealed class PathPattern : XsltPattern
                 XdmNode n = singleNode;
                 while (n.Parent is { } pid && pid != NodeId.None)
                 {
-                    var parent = context.NodeResolver(pid);
+                    var parent = context.NodeOf(n, pid);
                     if (parent == null) return false;
                     n = parent;
                 }
@@ -283,7 +283,7 @@ public sealed class PathPattern : XsltPattern
             return currentNode is XdmAttribute;
         }
 
-        var parent = context.NodeResolver!(parentId.Value);
+        var parent = context.NodeOf(currentNode, parentId.Value);
         if (parent == null)
             return false;
 
@@ -304,7 +304,7 @@ public sealed class PathPattern : XsltPattern
                 var aParentId = ancestor.Parent;
                 if (aParentId is null || aParentId.Value == NodeId.None)
                     break;
-                ancestor = context.NodeResolver(aParentId.Value);
+                ancestor = context.NodeOf(ancestor, aParentId.Value);
             }
             return false;
         }
@@ -468,10 +468,10 @@ public sealed class PathPattern : XsltPattern
     {
         if (!doc.DocumentElement.HasValue || doc.DocumentElement.Value == NodeId.None)
             return false;
-        // Use the NodeResolver to look up the document element
+        // Read the document element in the document's own store (NodeResolver for a node with none)
         if (context?.NodeResolver != null)
         {
-            var docElem = context.NodeResolver(doc.DocumentElement.Value);
+            var docElem = context.NodeOf(doc, doc.DocumentElement.Value);
             if (docElem is XdmElement elem)
                 return elemTest.Matches(XdmNodeKind.Element, XdmInMemoryStore.CanonicalNamespaceId(elem, elem.Namespace), elem.LocalName);
         }

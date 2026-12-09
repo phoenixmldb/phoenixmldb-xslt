@@ -79,6 +79,37 @@ public sealed partial class StylesheetParser
                 $"XTSE0710: The attribute set {DisplayName(attributeSetName)} is not available here: it is not visible in this package (an attribute set of a used package is visible only where it is accepted)");
     }
 
+    /// <summary>Every xsl:call-template this parser has read: this package, its modules and its overrides.</summary>
+    private readonly List<XsltCallTemplate> _calledTemplates = [];
+
+    /// <summary>
+    /// XTSE0650 (XSLT 3.0 §10.1): an xsl:call-template of this package names no template visible
+    /// here, that is, none declared in the package (its modules and overrides included), none
+    /// abstract in it, and none accepted from a used package. It is a static error, so a call
+    /// that never runs is reported too; before, it was reported only when the call ran.
+    /// </summary>
+    /// <remarks>
+    /// A used package is read by its own parser, so its calls are checked against its own
+    /// templates when it is read. A call to an abstract template stays valid here: invoking it
+    /// with no implementation is the dynamic XTDE3052 (§3.5.3.2). xsl:original names the
+    /// overridden template (§3.5.3.4) and is resolved where it runs. A hidden template is
+    /// reported first, by <see cref="ValidateCallsToInaccessibleFunctions"/>.
+    /// </remarks>
+    private void ValidateCalledTemplatesAreDeclared(XsltStylesheet stylesheet)
+    {
+        foreach (var call in _calledTemplates)
+        {
+            var name = call.Name;
+            if (name.Namespace == NamespaceId.Xslt && name.LocalName == "original")
+                continue;
+            if (stylesheet.NamedTemplates.ContainsKey(name) || stylesheet.AbstractTemplateNames.Contains(name))
+                continue;
+            throw new XsltException(
+                $"XTSE0650: The named template {DisplayName(name)} is not declared in this package",
+                call.Location);
+        }
+    }
+
     /// <summary>
     /// A function of a used package that the using package cannot call: hidden by xsl:accept, or
     /// private where it is declared, stated so or by the default of an xsl:package (§3.5).

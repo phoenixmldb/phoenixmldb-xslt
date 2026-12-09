@@ -51,7 +51,7 @@ public sealed class KeyPattern : XsltPattern
         if (DescendantSeparator)
         {
             // '//' separator: any ancestor can be in key() result
-            var ancestor = xdmNode.Parent is { } pid && pid != NodeId.None ? context.NodeResolver(pid) : null;
+            var ancestor = xdmNode.Parent is { } pid && pid != NodeId.None ? context.NodeOf(xdmNode, pid) : null;
             while (ancestor != null)
             {
                 if (context.KeyPatternEvaluator(KeyName, ValueExpression, ancestor))
@@ -61,13 +61,13 @@ public sealed class KeyPattern : XsltPattern
                         return true;
                 }
                 ancestor = ancestor is XdmNode anc && anc.Parent is { } ancPid && ancPid != NodeId.None
-                    ? context.NodeResolver(ancPid) : null;
+                    ? context.NodeOf(anc, ancPid) : null;
             }
         }
         else
         {
             // '/' separator: parent must be in key() result
-            var parent = xdmNode.Parent is { } ppid && ppid != NodeId.None ? context.NodeResolver(ppid) : null;
+            var parent = xdmNode.Parent is { } ppid && ppid != NodeId.None ? context.NodeOf(xdmNode, ppid) : null;
             if (parent != null && context.KeyPatternEvaluator(KeyName, ValueExpression, parent))
             {
                 if (Continuation.Matches(node, context))

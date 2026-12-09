@@ -27,17 +27,19 @@ internal sealed class XsltNilledFunction : PhoenixmlDb.XQuery.Ast.XQueryFunction
     public XsltNilledFunction(DefaultXsltExecutionContext context) => _context = context;
 
     /// <summary>
-    /// The nodes of the store an element is in, for the xsi:nil attribute of a copy: the
-    /// query's own resolver does not see the nodes the transformation made, and a copy of a
-    /// nilled element (copy-of(), snapshot(), validation="preserve") was not nilled.
+    /// The attributes of <paramref name="element"/>, for its xsi:nil attribute, read in the
+    /// element's own store: a copy of a nilled element (copy-of(), snapshot(),
+    /// validation="preserve") is a node of the transformation's store, and a node of another store
+    /// is a node of that store, whatever the same id names here. An element with no store is read
+    /// through the evaluation's node provider, or the run store when there is none.
     /// </summary>
-    internal static Func<NodeId, XdmNode?>? NodesOf(DefaultXsltExecutionContext context, PhoenixmlDb.XQuery.Ast.ExecutionContext query)
+    internal static Func<NodeId, XdmNode?> NodesOf(DefaultXsltExecutionContext context, PhoenixmlDb.XQuery.Ast.ExecutionContext query,
+        XdmElement element)
     {
-        var fromQuery = query is PhoenixmlDb.XQuery.Execution.QueryExecutionContext q ? q.LoadNode : (Func<NodeId, XdmNode?>?)null;
-        var store = context._nodeStore;
-        if (store is null)
-            return fromQuery;
-        return id => store.GetNode(id) ?? fromQuery?.Invoke(id);
+        var owner = NodeOwner.Of(element, query is PhoenixmlDb.XQuery.Execution.QueryExecutionContext q
+            ? StorelessPolicy.QueryProvider(q)
+            : StorelessPolicy.RunCreated(context._nodeStore));
+        return id => owner.Node(id);
     }
 
     public override QName Name => new(PhoenixmlDb.XQuery.Functions.FunctionNamespaces.Fn, "nilled");
@@ -59,7 +61,7 @@ internal sealed class XsltNilledFunction : PhoenixmlDb.XQuery.Ast.XQueryFunction
         // right only while no element was ever validated. Empty for a node of any other kind.
         if (node is XdmElement element)
             return ValueTask.FromResult<object?>(PhoenixmlDb.XQuery.Execution.TypeCastHelper.IsNilled(element,
-                NodesOf(_context, context)));
+                NodesOf(_context, context, element)));
 
         return ValueTask.FromResult<object?>(null);
     }

@@ -1682,19 +1682,38 @@ public sealed partial class StylesheetParser
     /// override-v-006/007). Two types are identical when each is a subtype of the other
     /// (§3.5.3.3): two plain union types are, when they have the same member types, whatever
     /// their names and the order of the members (W3C override-v-005). Each is looked up in the
-    /// schemas of the package that declares it.
+    /// schemas of the package that declares it. When the member types of a side are not known
+    /// because a schema location was not read, the message says which location and why.
     /// </summary>
-    private static void RequireSameDeclaredType(XdmSequenceType? overriding, XdmSequenceType? original, QName name, XElement element,
+    private void RequireSameDeclaredType(XdmSequenceType? overriding, XdmSequenceType? original, QName name, XElement element,
         XsltStylesheet overridingPackage, XsltStylesheet originalPackage)
     {
-        if (TypeKey(overriding) != TypeKey(original)
-            && !(overriding is not null && original is not null && overriding.Occurrence == original.Occurrence
-                && UnionMemberTypes(overriding, overridingPackage) is { } overridingMembers
-                && UnionMemberTypes(original, originalPackage) is { } originalMembers
-                && overridingMembers.SetEquals(originalMembers)))
-            throw new XsltException(
-                $"XTSE3070: The overriding declaration of ${name.LocalName} has a different type ({TypeKey(overriding)}) from the overridden one ({TypeKey(original)})",
-                GetSourceLocation(element));
+        if (TypeKey(overriding) == TypeKey(original))
+            return;
+        var unknown = "";
+        if (overriding is not null && original is not null && overriding.Occurrence == original.Occurrence)
+        {
+            var overridingNotRead = new List<string>();
+            var overridingMembers = UnionMemberTypes(overriding, overridingPackage, overridingNotRead);
+            if (overridingMembers is null)
+                unknown = NotKnown(overriding, overridingNotRead);
+            else
+            {
+                var originalNotRead = new List<string>();
+                var originalMembers = UnionMemberTypes(original, originalPackage, originalNotRead);
+                if (originalMembers is not null && overridingMembers.SetEquals(originalMembers))
+                    return;
+                if (originalMembers is null)
+                    unknown = NotKnown(original, originalNotRead);
+            }
+        }
+        throw new XsltException(
+            $"XTSE3070: The overriding declaration of ${name.LocalName} has a different type ({TypeKey(overriding)}) from the overridden one ({TypeKey(original)}){unknown}",
+            GetSourceLocation(element));
+
+        static string NotKnown(XdmSequenceType type, List<string> notRead) => notRead.Count == 0
+            ? ""
+            : $"; the member types of Q{{{type.SchemaTypeNamespace}}}{type.SchemaTypeLocalName} are not known: {string.Join("; ", notRead)}";
 
         static string TypeKey(XdmSequenceType? type) => type is null || type is { ItemType: ItemType.Item, Occurrence: Occurrence.ZeroOrMore }
             ? "item()*"

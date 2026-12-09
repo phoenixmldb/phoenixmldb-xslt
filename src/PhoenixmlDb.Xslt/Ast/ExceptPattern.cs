@@ -25,7 +25,7 @@ public sealed class ExceptPattern : XsltPattern
             var current = xdmNode;
             while (current.Parent is { } pid && pid != NodeId.None)
             {
-                var parent = context.NodeResolver(pid);
+                var parent = context.NodeOf(current, pid);
                 if (parent == null) break;
 
                 if (MatchesFromContext(Left, node, parent, context)
@@ -120,7 +120,7 @@ public sealed class ExceptPattern : XsltPattern
                 var ancestor = current;
                 while (ancestor.Parent is { } pid && pid != NodeId.None)
                 {
-                    var parent = context.NodeResolver(pid);
+                    var parent = context.NodeOf(ancestor, pid);
                     if (parent == null) break;
 
                     if (PathPattern.MatchesStepPublic(step, parent)
@@ -145,7 +145,7 @@ public sealed class ExceptPattern : XsltPattern
                 // Must match direct parent
                 var parentId = current.Parent;
                 if (parentId is null || parentId.Value == NodeId.None) return false;
-                var parent = context.NodeResolver(parentId.Value);
+                var parent = context.NodeOf(current, parentId.Value);
                 if (parent == null) return false;
 
                 if (!PathPattern.MatchesStepPublic(step, parent)) return false;
@@ -171,10 +171,10 @@ public sealed class ExceptPattern : XsltPattern
                 // node must be a direct child of contextNode
                 if (node is XdmAttribute attr)
                     return attr.Parent is { } pid && pid != NodeId.None
-                        && context.NodeResolver(pid) == contextNode;
+                        && context.NodeOf(attr, pid) == contextNode;
                 if (node is not XdmNode xdmNode) return false;
                 return xdmNode.Parent is { } parentId && parentId != NodeId.None
-                    && context.NodeResolver(parentId) == contextNode;
+                    && context.NodeOf(xdmNode, parentId) == contextNode;
             }
             case Axis.Descendant:
             case Axis.DescendantOrSelf:
@@ -184,7 +184,7 @@ public sealed class ExceptPattern : XsltPattern
                 var current = xdmNode;
                 while (current.Parent is { } pid && pid != NodeId.None)
                 {
-                    var parent = context.NodeResolver(pid);
+                    var parent = context.NodeOf(current, pid);
                     if (parent == contextNode) return true;
                     if (parent == null) break;
                     current = parent;
@@ -197,7 +197,7 @@ public sealed class ExceptPattern : XsltPattern
             {
                 if (node is not XdmAttribute attrNode) return false;
                 return attrNode.Parent is { } pid && pid != NodeId.None
-                    && context.NodeResolver(pid) == contextNode;
+                    && context.NodeOf(attrNode, pid) == contextNode;
             }
             default:
                 return false;

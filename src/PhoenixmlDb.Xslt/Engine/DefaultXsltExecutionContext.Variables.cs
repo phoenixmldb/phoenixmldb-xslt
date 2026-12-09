@@ -108,6 +108,20 @@ internal sealed partial class DefaultXsltExecutionContext
         return AssembleAsBodyResultItems(markup, items, capture.Positions, capture.ConsumedTo);
     }
 
+    /// <summary>
+    /// Ends the collection of a raw result (<see cref="BeginOrderedSequenceCollection"/>). With items, the
+    /// markup written between them is woven in where it was written, as nodes of the run's store: the
+    /// markup was dropped when there were items. With no items, the markup stays in the output, which the
+    /// caller returns as text, as before.
+    /// </summary>
+    internal List<object?> EndRawSequenceCollection()
+    {
+        if (_sequenceAccumulator is { Count: > 0 })
+            return EndOrderedSequenceCollection() ?? EndSequenceCollection();
+        _currentAsBodyCapture = null;
+        return EndSequenceCollection();
+    }
+
 
     private void PushOutputNsScope(Dictionary<string, string> nsBindings)
     {
@@ -1198,7 +1212,7 @@ internal sealed partial class DefaultXsltExecutionContext
                     }
                     if (migratedCandidate && flipRoots != null && _nodeStore != null)
                     {
-                        var flipDoc = BuildUntypedRtfFlipDocument(flipRoots, varBaseUri);
+                        var flipDoc = BuildUntypedRtfFlipDocument(flipRoots, varBaseUri, bodyTc!.ReservedDocumentNodeId);
                         rtf.CachedDocumentNode = flipDoc;
                         // Differential: assert the node build equals the legacy reparse. Build the
                         // reparse reference from a FRESH RTF so its cache isn't the node doc we just
@@ -1386,19 +1400,19 @@ internal sealed partial class DefaultXsltExecutionContext
                         var matches = (targetType, item) switch
                         {
                             (ItemType.Element, XdmElement el) =>
-                                (instruction.As.ElementName == null || el.LocalName == instruction.As.ElementName)
+                                MatchesElementName(el, instruction.As.ElementName, instruction.As.ElementNamespace)
                                 && MatchesKindTestType(el, instruction.As),
                             (ItemType.Text, XdmText) => true,
                             (ItemType.Text, string) => true,
                             (ItemType.Text, Xdm.TextNodeItem) => true,
                             (ItemType.Comment, XdmComment) => true,
                             (ItemType.ProcessingInstruction, XdmProcessingInstruction) => true,
-                            (ItemType.Attribute, XdmAttribute at) => MatchesKindTestType(at, instruction.As),
+                            (ItemType.Attribute, XdmAttribute at) => AttributeNameMatches(at, instruction.As) && MatchesKindTestType(at, instruction.As),
                             (ItemType.SchemaAttribute, XdmAttribute) => true,
                             (ItemType.SchemaElement, XdmElement) => true,
                             (ItemType.Document, XdmDocument doc) =>
-                                instruction.As.DocumentElementName == null ||
-                                doc.DocumentElementLocalName == instruction.As.DocumentElementName,
+                                DocumentElementInNamespace(doc, instruction.As.DocumentElementType?.ElementNamespace) && (instruction.As.DocumentElementName == null ||
+                                doc.DocumentElementLocalName == instruction.As.DocumentElementName),
                             _ => false
                         };
                         if (!matches)
@@ -1412,18 +1426,18 @@ internal sealed partial class DefaultXsltExecutionContext
                 var matches = (targetType, value) switch
                 {
                     (ItemType.Element, XdmElement el) =>
-                        (instruction.As.ElementName == null || el.LocalName == instruction.As.ElementName)
+                        MatchesElementName(el, instruction.As.ElementName, instruction.As.ElementNamespace)
                         && MatchesKindTestType(el, instruction.As),
                     (ItemType.Text, XdmText) => true,
                     (ItemType.Text, Xdm.TextNodeItem) => true,
                     (ItemType.Comment, XdmComment) => true,
                     (ItemType.ProcessingInstruction, XdmProcessingInstruction) => true,
-                    (ItemType.Attribute, XdmAttribute at) => MatchesKindTestType(at, instruction.As),
+                    (ItemType.Attribute, XdmAttribute at) => AttributeNameMatches(at, instruction.As) && MatchesKindTestType(at, instruction.As),
                             (ItemType.SchemaAttribute, XdmAttribute) => true,
                             (ItemType.SchemaElement, XdmElement) => true,
                     (ItemType.Document, XdmDocument doc) =>
-                        instruction.As.DocumentElementName == null ||
-                        doc.DocumentElementLocalName == instruction.As.DocumentElementName,
+                        DocumentElementInNamespace(doc, instruction.As.DocumentElementType?.ElementNamespace) && (instruction.As.DocumentElementName == null ||
+                        doc.DocumentElementLocalName == instruction.As.DocumentElementName),
                     _ => false
                 };
                 if (!matches)
@@ -1480,7 +1494,7 @@ internal sealed partial class DefaultXsltExecutionContext
                     }
                     if (CanCoerceToItemType(rtfText, targetType))
                     {
-                        value = CoerceToType(rtfText, instruction.As);
+                        value = CoerceToType(AtomizedText(rtfText, instruction.As.ItemType), instruction.As);
                     }
                     else
                     {
@@ -1519,13 +1533,15 @@ internal sealed partial class DefaultXsltExecutionContext
                         // A validated node goes as it is, so that its typed value is used; an
                         // untyped one as its string value, as before.
                         coerced[i] = items[i] is XdmNode node && !HasTypedValue(node)
-                            ? CoerceToType(node.StringValue, instruction.As)
+                            ? CoerceToType(AtomizedText(node.StringValue, instruction.As.ItemType), instruction.As)
                             : CoerceToType(items[i], instruction.As);
                     }
                     // Unwrap single-element arrays to preserve scalar semantics
                     value = coerced.Length == 1 ? coerced[0] : coerced;
                 }
             }
+            // Text the cast rejected was bound untyped, and two or more items for a one-item type joined: XTTE0570.
+            CheckConvertedAtomicValue(value, instruction.As, "XTTE0570", $"Variable ${instruction.Name.LocalName}");
             CheckDerivedBuiltInType(value, instruction.As, "XTTE0570", $"Variable ${instruction.Name.LocalName}");
         }
 

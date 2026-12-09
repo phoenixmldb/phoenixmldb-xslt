@@ -1639,7 +1639,7 @@ public sealed partial class StylesheetParser
                 ItemType = ItemType.Element,
                 Occurrence = occurrence,
                 ElementName = localName,
-                ElementNamespace = nsUri,
+                ElementNamespace = nsUri ?? UnprefixedElementNamespaceOf(namePart, context),
                 TypeAnnotation = elementType,
                 TypeAnnotationNillable = elementNillable,
             };
@@ -1655,14 +1655,21 @@ public sealed partial class StylesheetParser
                 inner = inner[..commaIdx2].Trim();
             if (inner == "*" || inner.Length == 0)
                 return new XdmSequenceType { ItemType = ItemType.Document, Occurrence = occurrence };
-            var (docLocal, _) = SplitPrefixedName(inner, context);
-            // XdmSequenceType has no DocumentElementNamespace yet; document-element namespace
-            // matching is a future enhancement (rarely used in real stylesheets).
+            var (docLocal, docNs) = SplitPrefixedName(inner, context);
+            // The element's namespace is held by the inner element type; only the local name was
+            // kept, so document-node(element(p:d)) took a d of any namespace.
             return new XdmSequenceType
             {
                 ItemType = ItemType.Document,
                 Occurrence = occurrence,
                 DocumentElementName = docLocal,
+                DocumentElementType = new XdmSequenceType
+                {
+                    ItemType = ItemType.Element,
+                    Occurrence = Occurrence.ExactlyOne,
+                    ElementName = docLocal,
+                    ElementNamespace = docNs ?? UnprefixedElementNamespaceOf(inner, context),
+                },
             };
         }
 

@@ -632,17 +632,24 @@ internal sealed partial class DefaultXsltExecutionContext
                 {
                     if (_scopes.Peek().Variables.ContainsKey(param.Name))
                         continue;
+                    // Checked as the same parameters are where nothing is streamed (XTTE0590, XTTE0600).
                     if (param.Tunnel && TryGetTunnelParam(param.Name, out var tunnelValue))
                     {
                         if (param.As != null)
+                        {
                             tunnelValue = CoerceToType(tunnelValue, param.As);
+                            ValidateValueMatchesType(tunnelValue, param.As, "XTTE0590", $"Parameter ${param.Name.LocalName}");
+                        }
                         SetVariable(param.Name, tunnelValue);
                     }
                     else if (param.Select != null)
                     {
                         var defaultVal = await EvaluateAsync(param.Select).ConfigureAwait(false);
                         if (param.As != null)
+                        {
                             defaultVal = CoerceToType(defaultVal, param.As);
+                            ValidateValueMatchesType(defaultVal, param.As, "XTTE0600", $"Parameter ${param.Name.LocalName} default value");
+                        }
                         SetVariable(param.Name, defaultVal);
                     }
                     else
@@ -1756,7 +1763,9 @@ internal sealed partial class DefaultXsltExecutionContext
             ex is not PhoenixmlDb.XQuery.Execution.XQueryRuntimeException { ErrorCode: "XPST0017" }
             && (ex is not XsltException xsltEx || xsltEx.ErrorCode != "XTDE0640")
             // A match stopped at its time limit is not a dynamic error in the pattern.
-            && !ResourceLimitFailure.Is(ex))
+            && !ResourceLimitFailure.Is(ex)
+            // A node of another store read wrongly is an engine fault, not a pattern that does not match.
+            && ex is not OwnerReadException)
         {
             // XTDE0640: If predicate evaluation failed because a variable is not yet bound
             // and that variable is currently being evaluated (circular reference), propagate as XTDE0640
@@ -1836,7 +1845,7 @@ internal sealed partial class DefaultXsltExecutionContext
         {
             throw; // Non-recoverable: circular key reference must propagate
         }
-        catch (Exception ex) when (!ResourceLimitFailure.Is(ex))
+        catch (Exception ex) when (!ResourceLimitFailure.Is(ex) && ex is not OwnerReadException)
         {
             return false;
         }
@@ -1874,7 +1883,7 @@ internal sealed partial class DefaultXsltExecutionContext
             return false;
         }
 #pragma warning disable CA1031
-        catch (Exception ex) when (!ResourceLimitFailure.Is(ex))
+        catch (Exception ex) when (!ResourceLimitFailure.Is(ex) && ex is not OwnerReadException)
         {
             return false;
         }
@@ -1898,7 +1907,7 @@ internal sealed partial class DefaultXsltExecutionContext
             return false;
         }
 #pragma warning disable CA1031
-        catch (Exception ex) when (!ResourceLimitFailure.Is(ex))
+        catch (Exception ex) when (!ResourceLimitFailure.Is(ex) && ex is not OwnerReadException)
         {
             return false;
         }
@@ -2453,27 +2462,40 @@ internal sealed partial class DefaultXsltExecutionContext
         // store first: template-params and tunnel-params reach their declared-type check here,
         // and an unwrapped CrossStoreNodeRef fails it as
         // "requires type Element but got CrossStoreNodeRef".
+        // A value from the caller (an initial template or tunnel parameter, also fn:transform's)
+        // can hold nodes of another store: the run reads them as its own copies.
         if (param.HasRuntimeValue)
-            return XsltTransformEngine.UnwrapCrossStoreValue(param.RuntimeValue, _nodeStore);
+        {
+            var unwrapped = XsltTransformEngine.UnwrapCrossStoreValue(param.RuntimeValue, _nodeStore);
+            return param.FromRuntimeOptions ? ImportEntryValue(unwrapped) : unwrapped;
+        }
         if (param.Select != null)
         {
             _stringSliceRequested = mayBindSlice && param.As is null;
             var selected = await EvaluateAsync(param.Select).ConfigureAwait(false);
             RequireFunctionConversion(selected, param.As, "XTTE0570", $"xsl:with-param ${param.Name.LocalName}");
-            // An atomic as= type: the nodes selected are atomized to their typed values, which
-            // are converted to the type (XSLT 3.0 §9.3). The nodes were passed on, so
-            // `$p instance of xs:int` was false for a validated element of type xs:int.
+            // An atomic as= type: the items are converted to the type (XSLT 3.0 §9.3): a node atomized, an
+            // untyped value cast, and an xs:integer or xs:anyURI promoted (RequireFunctionConversion above has
+            // rejected every other typed value, except for a type derived from xs:integer, which is left to
+            // the check), then checked: XTTE0570. The nodes
+            // were passed on, so `$p instance of xs:int` was false for a validated element of type xs:int;
+            // an untyped value was passed on as it was, and nothing was checked.
             if (param.As is { } atomicType && IsCastableAtomicType(atomicType.ItemType))
             {
+                object? converted;
                 if (selected is object?[] many)
                 {
-                    var converted = new object?[many.Length];
+                    var items = new object?[many.Length];
                     for (var i = 0; i < many.Length; i++)
-                        converted[i] = many[i] is Xdm.Nodes.XdmNode ? CoerceToType(many[i], atomicType) : many[i];
-                    return converted;
+                        items[i] = ConvertWithParamItem(many[i], atomicType);
+                    converted = items;
                 }
-                if (selected is Xdm.Nodes.XdmNode)
-                    return CoerceToType(selected, atomicType);
+                else
+                {
+                    converted = ConvertWithParamItem(selected, atomicType);
+                }
+                ValidateValueMatchesType(converted, atomicType, "XTTE0570", $"xsl:with-param ${param.Name.LocalName}");
+                return converted;
             }
             return selected;
         }
@@ -2577,6 +2599,8 @@ internal sealed partial class DefaultXsltExecutionContext
                     for (var i = 0; i < sequenceItems.Count; i++)
                         if (sequenceItems[i] != null)
                             sequenceItems[i] = CoerceToType(sequenceItems[i], param.As);
+                    // Text that cannot be cast was passed on untyped: XTTE0570, as for the select.
+                    ValidateValueMatchesType(sequenceItems.ToArray(), param.As, "XTTE0570", $"xsl:with-param ${param.Name.LocalName}");
                 }
                 if ((oneNode || param.As is { Occurrence: Occurrence.ExactlyOne or Occurrence.ZeroOrOne }) && sequenceItems.Count == 1)
                     return sequenceItems[0];
@@ -2629,6 +2653,16 @@ internal sealed partial class DefaultXsltExecutionContext
         return "";
     }
 
+
+    /// <summary>
+    /// One item of an xsl:with-param select for an atomic as= type: a node or an untyped value is converted,
+    /// and a typed value is promoted, unless the type is derived from xs:integer (the check that follows
+    /// tells an xs:integer from an xs:int, as for a global).
+    /// </summary>
+    private static object? ConvertWithParamItem(object? item, XdmSequenceType atomicType)
+        => item is null ? null
+            : item is Xdm.Nodes.XdmNode or Xdm.XsUntypedAtomic || atomicType.DerivedIntegerType is null ? CoerceToType(item, atomicType)
+            : item;
 
     /// <summary>
     /// Applies XSLT 3.0 §5.4.1 function conversion rules:
@@ -2743,6 +2777,39 @@ internal sealed partial class DefaultXsltExecutionContext
         return null;
     }
 
+    /// <summary>
+    /// The occurrence half of the function conversion rules (XPath 3.1 §3.1.5.2) for a parameter of a
+    /// stylesheet function: the number of items of the argument must be one the declared type allows.
+    /// The type branches of the binding loop check it only for some atomic types, and a static call
+    /// checks it before the call; a dynamic call, a partial application and fn:apply reach the loop
+    /// unchecked, so <c>$f(())</c> bound the empty sequence to a parameter as="item()".
+    /// </summary>
+    /// <remarks>
+    /// An argument is null (no items), an object?[] (its non-null items), or one item: an array is a
+    /// List&lt;object?&gt; and a map an IDictionary, each one item. A type a schema defines keeps its own
+    /// rules (CastToDeclaredSchemaType) and is not counted here.
+    /// </remarks>
+    private void CheckParameterItemCount(object? value, XdmSequenceType? type, string parameterName, string functionName)
+    {
+        if (type is null || type.Occurrence == Occurrence.ZeroOrMore || type.SchemaTypeLocalName is not null)
+            return;
+        var count = value switch
+        {
+            null => 0,
+            object?[] items => items.Count(static item => item is not null),
+            _ => 1,
+        };
+        var allowed = type.Occurrence switch
+        {
+            Occurrence.ExactlyOne => count == 1,
+            Occurrence.ZeroOrOne => count <= 1,
+            Occurrence.OneOrMore => count >= 1,
+            Occurrence.Zero => count == 0,
+            _ => true,
+        };
+        if (!allowed)
+            throw Error($"XPTY0004: Value of parameter ${parameterName} in function {functionName} requires {type} but {count} items were supplied");
+    }
 
     /// <summary>
     /// Calls an XSLT user-defined function (xsl:function) and returns its result.
@@ -2860,7 +2927,14 @@ internal sealed partial class DefaultXsltExecutionContext
                     // so `$x instance of xs:decimal` was false (W3C override-f-031).
                     value = CastToDeclaredSchemaType(ApplyFunctionConversionRules(value, param.As), param.As);
                 }
-                else if (param.As != null && IsStrictAtomicType(param.As.ItemType))
+                // xs:anyURI, the five Gregorian types and the binary types had no branch here: an untyped
+                // argument was bound as it was, so `$p instance of xs:gYear` was false for '2026'.
+                // xs:anyAtomicType: a node is atomized (its untyped value stays untyped); it was bound
+                // as a node when the function was called dynamically.
+                else if (param.As != null && (IsStrictAtomicType(param.As.ItemType)
+                    || param.As.ItemType is ItemType.AnyUri or ItemType.GYear or ItemType.GYearMonth or ItemType.GMonthDay
+                        or ItemType.GDay or ItemType.GMonth or ItemType.HexBinary or ItemType.Base64Binary
+                        or ItemType.AnyAtomicType))
                 {
                     // Apply function conversion rules: atomize nodes, coerce to target type
                     value = ApplyFunctionConversionRules(value, param.As);
@@ -2874,6 +2948,9 @@ internal sealed partial class DefaultXsltExecutionContext
                     // branch below and stayed a plain string. A value of xs:string itself is not
                     // cast by the function conversion rules: XPTY0004, as Saxon reports.
                     value = ApplyFunctionConversionRules(value, param.As);
+                    // An untyped value the cast to the type rejects was bound as it was.
+                    ValidateValueMatchesType(value, param.As, "XPTY0004",
+                        $"Value of parameter ${param.Name.LocalName} in function {func.Name.LocalName}");
                     if ((value is object?[] converted ? converted : [value]).Any(item => item is string))
                         throw Error($"XPTY0004: Value of parameter ${param.Name.LocalName} in function {func.Name.LocalName}"
                             + $" is an xs:string, not an xs:{param.As.LocalTypeName}");
@@ -2897,6 +2974,7 @@ internal sealed partial class DefaultXsltExecutionContext
                     ValidateFunctionTypeArgument(value, param.As, param.Name.LocalName, func.Name.LocalName);
                     value = WrapInCoercionWrapper(value, param.As);
                 }
+                CheckParameterItemCount(value, param.As, param.Name.LocalName, func.Name.LocalName);
                 SetVariable(param.Name, value);
             }
 

@@ -22,8 +22,11 @@ namespace PhoenixmlDb.Xslt;
 /// other node there.
 /// </para>
 /// </remarks>
-internal sealed class TemporaryTreeStore : IXdmNodeStore
+internal sealed class TemporaryTreeStore : IXdmNodeStore, PhoenixmlDb.XQuery.Execution.IOrderedOwner
 {
+    // Its number among owners, taken when it is made: trees of two stores are in the order the stores were made.
+    private readonly long _ownerNumber = PhoenixmlDb.XQuery.Execution.NodeIdentity.NextOwnerNumber();
+    long PhoenixmlDb.XQuery.Execution.IOrderedOwner.OwnerNumber => _ownerNumber;
     private readonly Dictionary<NodeId, XdmNode> _nodes = new();
 
     internal TemporaryTreeStore(XdmInMemoryStore main)

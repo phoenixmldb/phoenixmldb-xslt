@@ -37,13 +37,18 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
     /// and any prefix fixup are applied at <see cref="TcFinishElement"/> before the frame is
     /// sealed.
     /// </summary>
-    private void TcOpenElement(TreeConstructor tc, string name, string? nsUri)
+    private void TcOpenElement(TreeConstructor tc, string name, string? nsUri, Func<int>? knownAttributes = null)
     {
         var colon = name.IndexOf(':', StringComparison.Ordinal);
         var local = colon > 0 ? name[(colon + 1)..] : name;
         var prefix = colon > 0 ? name[..colon] : null;
         var ns = string.IsNullOrEmpty(nsUri) ? NamespaceId.None : _nodeStore!.InternNamespace(nsUri);
         tc.StartElement(ns, local, prefix);
+        // The attributes the element can have: the items its content writes (collected for it on the
+        // top of the attribute stack), and those known before its content (literal attributes and
+        // attribute sets). Their ids are taken before the element's first child.
+        var collected = _collectedAttributesStack.Count > 0 ? _collectedAttributesStack.Peek() : null;
+        tc.SetAttributeCountSource(() => (collected?.Length ?? 0) + (knownAttributes?.Invoke() ?? 0));
     }
 
 
@@ -490,7 +495,8 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
                 break;
             if (!e.Parent.HasValue || e.Parent.Value == NodeId.None || _nodeStore == null)
                 break;
-            var parent = _nodeStore.GetNode(e.Parent.Value);
+            // The parent is read in the element's own store, which need not be the run store.
+            var parent = OwnerReader.ParentOf(e, StorelessPolicy.RunCreated(_nodeStore));
             if (parent is Xdm.Nodes.XdmElement parentElem)
             {
                 if (TryRecall(_sourceBaseUris, parentElem, out var parentBase))
@@ -515,9 +521,12 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
 
     private string? XmlBaseOf(Xdm.Nodes.XdmElement elem)
     {
+        // The attributes are read in the element's own store, which need not be the run store.
+        // NamespaceId.Xml is kept as the test: an XdmInMemoryStore registers it when made.
+        var owner = NodeOwner.Of(elem, StorelessPolicy.RunCreated(_nodeStore));
         foreach (var attrId in elem.Attributes)
         {
-            var attr = _nodeStore!.GetNode(attrId) as Xdm.Nodes.XdmAttribute;
+            var attr = owner.Node(attrId) as Xdm.Nodes.XdmAttribute;
             if (attr != null && attr.Namespace == NamespaceId.Xml && attr.LocalName == "base")
                 return attr.Value;
         }
@@ -1124,9 +1133,10 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
     {
         var lib = new PhoenixmlDb.XQuery.Functions.FunctionLibrary();
 
-        // Copy all standard functions
+        // Copy all standard functions. A function a host registered there gives its result to the
+        // run through the entry import, as a parameter does (HostFunctionResultImport).
         foreach (var func in PhoenixmlDb.XQuery.Functions.FunctionLibrary.Standard.GetAllFunctions())
-            lib.Register(func);
+            lib.Register(HostFunctionResultImport.For(func, this));
 
         // Register all namespace URI → NamespaceId mappings so EQName function calls (Q{uri}local)
         // can resolve to user-defined functions (includes URIs from child elements like xsl:function)
@@ -1800,17 +1810,24 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
         {
             if (_scopes.Peek().Variables.ContainsKey(param.Name))
                 continue;
+            // Checked as the same parameters are where nothing is streamed (XTTE0590, XTTE0600).
             if (param.Tunnel && TryGetTunnelParam(param.Name, out var tunnelValue))
             {
                 if (param.As != null)
+                {
                     tunnelValue = CoerceToType(tunnelValue, param.As);
+                    ValidateValueMatchesType(tunnelValue, param.As, "XTTE0590", $"Parameter ${param.Name.LocalName}");
+                }
                 SetVariable(param.Name, tunnelValue);
             }
             else if (param.Select != null)
             {
                 var defaultVal = await EvaluateAsync(param.Select).ConfigureAwait(false);
                 if (param.As != null)
+                {
                     defaultVal = CoerceToType(defaultVal, param.As);
+                    ValidateValueMatchesType(defaultVal, param.As, "XTTE0600", $"Parameter ${param.Name.LocalName} default value");
+                }
                 SetVariable(param.Name, defaultVal);
             }
             else
@@ -1906,7 +1923,11 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
                 {
                     var defaultVal = await EvaluateAsync(param.Select).ConfigureAwait(false);
                     if (param.As != null)
+                    {
                         defaultVal = CoerceToType(defaultVal, param.As);
+                        // Checked as the same default is where nothing is deferred (XTTE0600).
+                        ValidateValueMatchesType(defaultVal, param.As, "XTTE0600", $"Parameter ${param.Name.LocalName} default value");
+                    }
                     SetVariable(param.Name, defaultVal);
                 }
                 else
@@ -2683,37 +2704,26 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
             _untypedFlipBaseContext = savedFlipBase;
             _inheritNamespacesNo = savedInheritNo;
         }
-        return typed && !incomplete ? BuildUntypedRtfFlipDocument(tree.FinishFragment(), baseUri) : null;
+        return typed && !incomplete ? BuildUntypedRtfFlipDocument(tree.FinishFragment(), baseUri, tree.ReservedDocumentNodeId) : null;
     }
 
-    private XdmDocument BuildUntypedRtfFlipDocument(IReadOnlyList<NodeId> roots, string? varBaseUri)
+    /// <param name="roots">The nodes of the document.</param>
+    /// <param name="varBaseUri">The base URI of the document.</param>
+    /// <param name="documentId">The id taken for the document node before its nodes were built (their
+    /// tree constructor's); the document node comes first in document order. It took an id after
+    /// them. Null: a new id (roots that no tree constructor built).</param>
+    private XdmDocument BuildUntypedRtfFlipDocument(IReadOnlyList<NodeId> roots, string? varBaseUri, NodeId? documentId = null)
     {
-        var elementRootCount = 0;
-        var allTextRootsWhitespace = true;
-        foreach (var id in roots)
-        {
-            switch (_nodeStore!.GetNode(id))
-            {
-                case XdmElement:
-                    elementRootCount++;
-                    break;
-                case XdmText t when !IsXmlWhitespace(t.Value):
-                    allTextRootsWhitespace = false;
-                    break;
-            }
-        }
-        // The reparse's non-wrapped path (single root element) discards document-level text.
-        var dropDocLevelText = elementRootCount == 1 && allTextRootsWhitespace;
-
-        var docId = _nodeStore!.NextId();
+        // Every node the content wrote is a child of the document node, whitespace text beside a
+        // single element too (a temporary tree keeps it; xsl:strip-space does not apply). It was
+        // dropped there, as a serialize-and-parse of the tree did.
+        var docId = documentId ?? _nodeStore!.NextId();
         var docChildren = new List<NodeId>();
         var flipDocElementId = NodeId.None;
         foreach (var id in roots)
         {
-            if (_nodeStore.GetNode(id) is not XdmNode cn)
+            if (_nodeStore!.GetNode(id) is not XdmNode cn)
                 continue;
-            if (dropDocLevelText && cn is XdmText)
-                continue; // matches ConvertToXdm dropping document-level (whitespace) text
             cn.Parent = docId;
             docChildren.Add(cn.Id);
             if (cn is XdmElement && flipDocElementId == NodeId.None)
@@ -2721,7 +2731,7 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
         }
 
         string? flipDocElemLocalName = flipDocElementId != NodeId.None
-            ? (_nodeStore.GetNode(flipDocElementId) as XdmElement)?.LocalName : null;
+            ? (_nodeStore!.GetNode(flipDocElementId) as XdmElement)?.LocalName : null;
 
         var svBuilder = new System.Text.StringBuilder();
         foreach (var childId in docChildren)
@@ -2729,7 +2739,7 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
 
         var flipDoc = new XdmDocument
         {
-            StringValueResolver = _nodeStore.StringValueResolver,
+            StringValueResolver = _nodeStore!.StringValueResolver,
             Id = docId,
             Document = new DocumentId(1),
             Parent = NodeId.None,
@@ -3155,6 +3165,8 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
             {
                 case XdmElement srcElem:
                 {
+                    // The open element's attributes take their ids before the copy does.
+                    tc.BeforeChildBuiltElsewhere();
                     var cloneId = CloneSubtreeDeep(srcElem, null, copyNs, new DocumentId(0), inherited);
                     StampCopySourceBaseSentinel(srcElem, cloneId);
                     tc.AppendNode(cloneId);
@@ -3220,7 +3232,9 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
                 }
                 chain.Add(ce);
             }
-            current = current.Parent is { } pid && pid != NodeId.None ? _nodeStore!.GetNode(pid) : null;
+            // The ancestors are read in the source's own store, which need not be the run store:
+            // the bindings keep that store's namespace ids, which the copy maps (MapBinding).
+            current = OwnerReader.ParentOf(current, StorelessPolicy.RunCreated(_nodeStore));
         }
         var result = above;
         for (var i = chain.Count - 1; i >= 0; i--)
@@ -4413,7 +4427,7 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
             message = text.ToString();
         }
 #pragma warning disable CA1031 // XSLT 3.0: dynamic errors in xsl:message content are recoverable
-        catch (Exception)
+        catch (Exception ex) when (ex is not OwnerReadException)
         {
             return;
         }

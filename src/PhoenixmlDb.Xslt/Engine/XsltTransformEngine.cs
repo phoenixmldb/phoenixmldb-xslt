@@ -70,6 +70,10 @@ public sealed partial class XsltTransformEngine
         PhoenixmlDb.XQuery.ISchemaProvider? schemaProvider = null)
         : this(stylesheet, templateIndex: null, schemaProvider)
     {
+        // A stylesheet that was not compiled by CompiledStylesheet gets the provisions for a
+        // mode with typed="strict" or "lax" here, with the schemas of this engine, before it
+        // runs on any entry point. A compiled stylesheet has them from its compile.
+        TypedModePatterns.Apply(stylesheet, schemaProvider);
     }
 
     /// <summary>
@@ -182,105 +186,6 @@ public sealed partial class XsltTransformEngine
     }
 
     /// <summary>
-    /// Transforms an XML document using the stylesheet.
-    /// </summary>
-    /// <summary>
-    /// XTSE3105 (XSLT 3.0 §6.6.1): in a mode with typed="strict", a template rule whose pattern
-    /// starts with a step on the child or descendant axis naming an element must name one the
-    /// schemas in scope declare. Such a rule could never match a validated node.
-    /// </summary>
-    private void RequireDeclaredNamesInStrictTypedModes()
-    {
-        if (_schemaProvider is null)
-            return;
-        foreach (var template in _stylesheet.Templates)
-        {
-            if (template.Match is not PathPattern { Steps: [var first, ..] }
-                || first.Axis is not (Axis.Child or Axis.Descendant)
-                || first.NodeTest is not PhoenixmlDb.XQuery.Ast.NameTest { LocalName: not "*" } name
-                || name.IsNamespaceWildcard)
-                continue;
-            var modes = template.Modes.Count > 0 ? template.Modes : [new QName(default, "")];
-            foreach (var mode in modes)
-            {
-                if (_stylesheet.Modes.TryGetValue(mode, out var declared) && declared.TypedAttribute == "strict"
-                    && !_schemaProvider.HasElementDeclaration(name.NamespaceUri ?? "", name.LocalName))
-                    throw new XsltException(
-                        $"XTSE3105: The pattern of a template rule of a mode with typed=\"strict\" names the element '{name.LocalName}', which the schemas in scope do not declare");
-            }
-        }
-    }
-
-    /// <summary>
-    /// In a mode with typed="strict" or typed="lax", the element name of the first step of a
-    /// template rule's pattern, when the schemas in scope declare it, is matched as
-    /// schema-element(E) (XSLT 3.0 §6.6.1): only an element validated against that declaration
-    /// matches. It was matched by name, so an element of that name with another type (one built
-    /// with xsl:type="xs:string", W3C match-220/221) took the rule meant for the validated ones.
-    /// A rule that is also a rule of a mode without the provision keeps its pattern.
-    /// </summary>
-    private void MatchDeclaredNamesAsSchemaElementsInTypedModes()
-    {
-        if (_schemaProvider is null || Volatile.Read(ref _typedModePatternsDone))
-            return;
-        // The patterns are the stylesheet's, shared by every transformation: they are changed
-        // once, before the first one matches with them.
-        lock (_typedModePatternsLock)
-        {
-            if (!_typedModePatternsDone)
-                ApplyTypedModePatterns();
-            Volatile.Write(ref _typedModePatternsDone, true);
-        }
-    }
-
-    private bool _typedModePatternsDone;
-    private readonly object _typedModePatternsLock = new();
-
-    private void ApplyTypedModePatterns()
-    {
-        if (_schemaProvider is not { } schemas)
-            return;
-        foreach (var template in _stylesheet.Templates)
-        {
-            if (template.Match is null)
-                continue;
-            var modes = template.Modes.Count > 0 ? template.Modes : [new QName(default, "")];
-            if (!modes.All(mode => _stylesheet.Modes.TryGetValue(mode, out var declared)
-                    && declared.TypedAttribute is "strict" or "lax"))
-                continue;
-            foreach (var branch in template.Match is UnionPattern union ? union.Patterns : [template.Match])
-            {
-                if (branch is not PathPattern { Steps: List<PatternStep> { Count: > 0 } steps }
-                    || steps[0] is not { Axis: Axis.Child or Axis.Descendant, HasTypeTest: false, IsRootFunction: false } first
-                    || first.NodeTest is not PhoenixmlDb.XQuery.Ast.NameTest { LocalName: not "*" } name
-                    || name.IsNamespaceWildcard
-                    || !schemas.HasElementDeclaration(name.NamespaceUri ?? "", name.LocalName))
-                    continue;
-                var test = new PhoenixmlDb.XQuery.Ast.InstanceOfExpression
-                {
-                    Expression = PhoenixmlDb.XQuery.Ast.ContextItemExpression.Instance,
-                    TargetType = new XdmSequenceType
-                    {
-                        ItemType = ItemType.SchemaElement,
-                        Occurrence = Occurrence.ExactlyOne,
-                        SchemaElementName = name.LocalName,
-                        SchemaElementNamespace = name.NamespaceUri ?? "",
-                    },
-                };
-                steps[0] = new PatternStep
-                {
-                    Axis = first.Axis,
-                    NodeTest = first.NodeTest,
-                    Predicates = [test, .. first.Predicates],
-                    DescendantSeparator = first.DescendantSeparator,
-                    IsRootFunction = first.IsRootFunction,
-                    HasTypeTest = true,
-                };
-            }
-        }
-    }
-
-    /// <summary>
     /// Reports XTSE3430 for a streamable-mode rule that is not guaranteed-streamable, unless the
     /// caller asked for tree evaluation. By default only a rule that the modelled rules of
     /// XSLT 3.0 §19.8 find not guaranteed-streamable is reported; under the strict rule, also
@@ -378,7 +283,7 @@ public sealed partial class XsltTransformEngine
         // because the streaming pass cannot answer the stylesheet: the result must not depend on
         // that choice. A global that reads an absent context item raises XPDY0002, as in the
         // streaming pass and as Saxon-EE does; it took the whole document instead.
-        var separateGlobalFocus = ResolveGlobalContextItem(options, nodeStore);
+        var separateGlobalFocus = ResolveGlobalContextItem(options, nodeStore, context);
         var pushGlobalFocus = separateGlobalFocus != null || !options.HasSourceDocument || options.SourceIsStreamed;
         if (pushGlobalFocus)
             PushGlobalFocus(context, separateGlobalFocus);
@@ -478,7 +383,7 @@ public sealed partial class XsltTransformEngine
             // navigate children/attributes. Without this they reach the function as
             // opaque CrossStoreNodeRef items and xpath axis steps throw XPTY0020.
             IReadOnlyList<object?> initialFuncArgs = TranslateNodeArgumentsToLocalStore(
-                options.InitialFunctionArguments, context._nodeStore);
+                options.InitialFunctionArguments, context);
             var result = await context.CallXsltFunctionAsync(func, initialFuncArgs).ConfigureAwait(false);
             if (options.ReturnRawXdm)
             {
@@ -499,12 +404,12 @@ public sealed partial class XsltTransformEngine
         }
         // If an initial template is specified, call it directly instead of applying templates
         // Also auto-detect xsl:initial-template from the parsed stylesheet
-        else if (options.InitialTemplate != null || (!options.HasSourceDocument && _stylesheet.NamedTemplates.Keys.Any(k => k.LocalName == "initial-template")))
+        else if (options.InitialTemplate != null || (!options.HasSourceDocument && NoInitialMatchSelection(options) && _stylesheet.NamedTemplates.Keys.Any(IsDefaultInitialTemplate)))
         {
             var initialTemplate = options.InitialTemplate;
             if (initialTemplate == null)
             {
-                initialTemplate = _stylesheet.NamedTemplates.Keys.First(k => k.LocalName == "initial-template");
+                initialTemplate = _stylesheet.NamedTemplates.Keys.First(IsDefaultInitialTemplate);
             }
 
             // XTDE0040: Check that initial template is public (in packages).
@@ -563,47 +468,8 @@ public sealed partial class XsltTransformEngine
 
             // Apply templates to the document node itself (XSLT semantics: initial match is against "/")
             // If no explicit initial mode was requested, use the stylesheet's default-mode.
-            var effectiveInitialMode = options.InitialMode ?? _stylesheet.DefaultMode;
-
-            // XTDE0045: The initial mode must be a mode used in the stylesheet.
-            // A mode is "used" if a template explicitly declares it (not just #all)
-            // or if it is declared via xsl:mode.
-            // Skip the check for the default mode (#unnamed / #default) — per spec,
-            // the error only applies to modes "other than the default mode".
-            if (options.InitialMode.HasValue)
-            {
-                var m = options.InitialMode.Value;
-                var isDefaultMode = m.LocalName is "#unnamed" or "#default" or ""
-                    || m.Equals(_stylesheet.DefaultMode);
-                if (!isDefaultMode
-                    && !_templateIndex.IsModeExplicitlyUsed(m)
-                    && !_stylesheet.Modes.ContainsKey(m))
-                    throw new XsltException($"XTDE0045: The initial mode '{m.LocalName}' is not a mode used in the stylesheet");
-
-                // XTDE0045: A mode explicitly exposed as private (via xsl:expose) is not
-                // eligible as an initial mode. This covers implicit modes (declared-modes=
-                // "false") that never appear in _stylesheet.Modes but were matched by a
-                // wildcard/name expose with visibility="private". An implicitly-private mode
-                // (never named by an expose) remains eligible. See W3C package-001j.
-                if (!isDefaultMode && _stylesheet.ExplicitlyExposedPrivateModes.Contains(m))
-                    throw new XsltException($"XTDE0045: The initial mode '{m.LocalName}' is not eligible as an initial mode (it is explicitly exposed as private)");
-
-                // XTDE0045: A mode is eligible as initial mode only if it has public or
-                // final visibility, or it is the default mode of the package. In a package,
-                // a top-level xsl:mode with no explicit visibility defaults to PRIVATE (the
-                // shared ParseVisibility default of public covers only non-package modules),
-                // so such modes are ineligible unless named in @default-mode. See W3C
-                // mode-1705b and mode-1714err.
-                if (!isDefaultMode
-                    && _stylesheet.Modes.TryGetValue(m, out var modeDecl))
-                {
-                    var effectiveVisibility = modeDecl.VisibilityAttr == null && _stylesheet.IsPackage
-                        ? Ast.Visibility.Private
-                        : modeDecl.Visibility;
-                    if (effectiveVisibility is Ast.Visibility.Private)
-                        throw new XsltException($"XTDE0045: The initial mode '{m.LocalName}' is not eligible as an initial mode (it has private visibility)");
-                }
-            }
+            var effectiveInitialMode = EffectiveInitialMode(options.InitialMode);
+            RequireEligibleInitialMode(options.InitialMode);
 
             // Build with-params from initial template/mode parameters
             var applyWithParams = BuildInitialTemplateWithParams(options);
@@ -1295,7 +1161,7 @@ public sealed partial class XsltTransformEngine
         // even though fn:transform had been given the item.
         EnforceGlobalContextItem(options);
 
-        var globalFocus = ResolveGlobalContextItem(options, nodeStore);
+        var globalFocus = ResolveGlobalContextItem(options, nodeStore, context);
         if (!options.HasSourceDocument)
             context.PushContextItem(
                 globalFocus ?? PhoenixmlDb.XQuery.Execution.QueryExecutionContext.AbsentFocus,
@@ -1310,7 +1176,8 @@ public sealed partial class XsltTransformEngine
         BindExternalParameters(context, options);
 
         // Enable sequence collection to capture raw XDM values (function items, maps, etc.)
-        context.BeginSequenceCollection();
+        // Ordered, so that markup written between the items is kept (EndRawSequenceCollection).
+        context.BeginOrderedSequenceCollection();
 
         if (options.InitialFunction != null)
         {
@@ -1335,7 +1202,7 @@ public sealed partial class XsltTransformEngine
             // (Martin Honnen 2026-05-18, fn:transform with initial-function +
             // xsl:evaluate context-item passing a node from the outer engine).
             IReadOnlyList<object?> translatedArgs = TranslateNodeArgumentsToLocalStore(
-                options.InitialFunctionArguments, context._nodeStore);
+                options.InitialFunctionArguments, context);
             var result = await context.CallXsltFunctionAsync(func, translatedArgs).ConfigureAwait(false);
             // Always preserve the raw function result through RawResult so callers can
             // surface the typed XDM value (xs:boolean, map, function, etc.) instead of
@@ -1346,10 +1213,10 @@ public sealed partial class XsltTransformEngine
             if (!options.ReturnRawXdm)
                 context.SerializeFunctionResult(result, outputBuilder);
         }
-        else if (options.InitialTemplate != null || (!options.HasSourceDocument && _stylesheet.NamedTemplates.Keys.Any(k => k.LocalName == "initial-template")))
+        else if (options.InitialTemplate != null || (!options.HasSourceDocument && NoInitialMatchSelection(options) && _stylesheet.NamedTemplates.Keys.Any(IsDefaultInitialTemplate)))
         {
             var initialTemplate = options.InitialTemplate
-                ?? _stylesheet.NamedTemplates.Keys.First(k => k.LocalName == "initial-template");
+                ?? _stylesheet.NamedTemplates.Keys.First(IsDefaultInitialTemplate);
             // XTDE0040: Check that initial template is public (in packages)
             // In TransformRawAsync (used by fn:transform), check all templates since
             // fn:transform targets specific packages — xsl:expose visibility is enforced.
@@ -1361,7 +1228,7 @@ public sealed partial class XsltTransformEngine
                 throw new XsltException($"XTDE0040: Initial template '{initialTemplate.LocalName}' is not public");
             if (!options.HasSourceDocument)
                 context.PushContextItem(
-                    options.InitialContextItem ?? PhoenixmlDb.XQuery.Execution.QueryExecutionContext.AbsentFocus,
+                    context.ImportEntryValue(options.InitialContextItem) ?? PhoenixmlDb.XQuery.Execution.QueryExecutionContext.AbsentFocus,
                     options.InitialContextItem != null ? 1 : 0,
                     options.InitialContextItem != null ? 1 : 0);
             await context.CallTemplateAsync(initialTemplate, BuildInitialTemplateWithParams(options)).ConfigureAwait(false);
@@ -1371,19 +1238,21 @@ public sealed partial class XsltTransformEngine
         else if (options.InitialModeSelect != null || options.InitialModeSelectValue != null)
         {
             var selectExpr = BuildInitialModeSelectExpression(context, options);
-            var effectiveInitialMode = options.InitialMode ?? new QName(NamespaceId.None, "");
+            RequireEligibleInitialMode(options.InitialMode);
+            var effectiveInitialMode = EffectiveInitialMode(options.InitialMode);
             await context.ApplyTemplatesAsync(
                 selectExpr, effectiveInitialMode, [], BuildInitialTemplateWithParams(options)).ConfigureAwait(false);
         }
         else
         {
-            var effectiveInitialMode = options.InitialMode ?? new QName(NamespaceId.None, "");
+            RequireEligibleInitialMode(options.InitialMode);
+            var effectiveInitialMode = EffectiveInitialMode(options.InitialMode);
             await context.ApplyTemplatesAsync(
                 ContextItemExpression.Instance,
                 effectiveInitialMode, [], BuildInitialTemplateWithParams(options)).ConfigureAwait(false);
         }
 
-        var rawItems = context.EndSequenceCollection();
+        var rawItems = context.EndRawSequenceCollection();
         SecondaryResultDocuments = context.SecondaryResults;
 
         // If sequence items were collected, return them. Wrap any node items so they
@@ -1439,18 +1308,33 @@ public sealed partial class XsltTransformEngine
     /// namespace context at the far end and cannot be ambiguous.
     /// </remarks>
     internal sealed record CrossStoreNodeRef(string Xml, bool IsElement, int[]? ChildPath = null, string? DocumentUri = null,
-        bool External = false);
+        bool External = false)
+    {
+        /// <summary>The root of the serialized tree is an element (no document node over it).</summary>
+        public bool RootIsElement { get; init; }
+
+        /// <summary>
+        /// The root node in the inner store: two results of one tree share it, and two trees that
+        /// serialize alike do not.
+        /// </summary>
+        public object? Root { get; init; }
+
+        /// <summary>The node itself in the inner store: a caller that owns it keeps it as it is.</summary>
+        public Xdm.Nodes.XdmNode? Node { get; init; }
+    }
 
     /// <summary>
     /// Returns a copy of <paramref name="args"/> with any <see cref="CrossStoreNodeRef"/>
-    /// arguments re-parsed into <paramref name="store"/>. Non-wrapped arguments pass
+    /// arguments re-parsed into the run store of <paramref name="context"/>, and any node of
+    /// another store given as the run's own copy (EntryNodeImport). Other arguments pass
     /// through unchanged.
     /// </summary>
 #pragma warning disable CA1859
     private static List<object?> TranslateNodeArgumentsToLocalStore(
-        IReadOnlyList<object?> args, XdmInMemoryStore? store)
+        IReadOnlyList<object?> args, DefaultXsltExecutionContext context)
 #pragma warning restore CA1859
     {
+        var store = context._nodeStore;
         if (store == null || args.Count == 0)
             return args is List<object?> list ? list : new List<object?>(args);
         // Recurse via UnwrapCrossStoreValue rather than testing only the top level: an argument
@@ -1461,7 +1345,8 @@ public sealed partial class XsltTransformEngine
         var anyChanged = false;
         foreach (var arg in args)
         {
-            var one = UnwrapCrossStoreValue(arg, store);
+            // A node of another store is read as the run's own copy (EntryNodeImport).
+            var one = context.ImportEntryValue(UnwrapCrossStoreValue(arg, store));
             if (!ReferenceEquals(one, arg)) anyChanged = true;
             translated.Add(one);
         }
@@ -1515,9 +1400,29 @@ public sealed partial class XsltTransformEngine
     internal static object? WrapNodesForCrossStoreTransport(object? value, DefaultXsltExecutionContext context)
     {
         if (value is null) return null;
+        // A node of the copy the run was given of a caller's tree (a start node, the global context
+        // item, a parameter) is the caller's own node, of any kind: it goes back as that node.
+        if (value is Xdm.Nodes.XdmNode entry && context.OriginalOfEntryCopy(entry) is { } original)
+            return original;
         if (value is Xdm.Nodes.XdmElement or Xdm.Nodes.XdmDocument)
+            return WrapNode((Xdm.Nodes.XdmNode)value, context);
+        if (value is object?[] arr)
         {
-            var node = (Xdm.Nodes.XdmNode)value;
+            var wrapped = new object?[arr.Length];
+            for (var i = 0; i < arr.Length; i++)
+                wrapped[i] = WrapNodesForCrossStoreTransport(arr[i], context);
+            return wrapped;
+        }
+        return value;
+    }
+
+    /// <summary>
+    /// One element or document node of the run as a <see cref="CrossStoreNodeRef"/>: the serialized
+    /// root of its tree, the path to it, the root itself and the node itself.
+    /// </summary>
+    private static CrossStoreNodeRef WrapNode(Xdm.Nodes.XdmNode node, DefaultXsltExecutionContext context)
+    {
+        {
             // Climb to the root, recording which child we came up through at each step, then
             // serialize the ROOT. Serializing the node alone is what stripped its ancestors.
             var path = new List<int>();
@@ -1537,16 +1442,13 @@ public sealed partial class XsltTransformEngine
             }
             var xml = context.SerializeXdmNodeToXml(current);
             return new CrossStoreNodeRef(xml, IsElement: node is Xdm.Nodes.XdmElement,
-                ChildPath: path.Count > 0 ? path.ToArray() : null);
+                ChildPath: path.Count > 0 ? path.ToArray() : null)
+            {
+                RootIsElement = current is Xdm.Nodes.XdmElement,
+                Root = current,
+                Node = node,
+            };
         }
-        if (value is object?[] arr)
-        {
-            var wrapped = new object?[arr.Length];
-            for (var i = 0; i < arr.Length; i++)
-                wrapped[i] = WrapNodesForCrossStoreTransport(arr[i], context);
-            return wrapped;
-        }
-        return value;
     }
 
     /// <summary>
@@ -1580,10 +1482,12 @@ public sealed partial class XsltTransformEngine
 
     /// <summary>
     /// The global context item to use as the focus while global variables are evaluated,
-    /// re-anchoring a cross-store node into <paramref name="store"/> first.
+    /// re-anchoring a cross-store node into <paramref name="store"/> first. A node of another
+    /// store is read as the run's own copy (EntryNodeImport).
     /// </summary>
-    private static object? ResolveGlobalContextItem(XsltTransformOptions options, XdmInMemoryStore? store)
-        => UnwrapCrossStoreValue(options.GlobalContextItem, store);
+    private static object? ResolveGlobalContextItem(XsltTransformOptions options, XdmInMemoryStore? store,
+        DefaultXsltExecutionContext context)
+        => context.ImportEntryValue(UnwrapCrossStoreValue(options.GlobalContextItem, store));
 
     /// <summary>
     /// Whether a function can be the initial function: its visibility is public or final (XTDE0041).
@@ -1730,7 +1634,7 @@ public sealed partial class XsltTransformEngine
         // evaluated here, long before the initial focus below is established.
         EnforceGlobalContextItem(options);
 
-        var globalFocus = ResolveGlobalContextItem(options, nodeStore);
+        var globalFocus = ResolveGlobalContextItem(options, nodeStore, context);
         context.PushContextItem(
             globalFocus ?? PhoenixmlDb.XQuery.Execution.QueryExecutionContext.AbsentFocus,
             globalFocus != null ? 1 : 0,
@@ -1743,16 +1647,20 @@ public sealed partial class XsltTransformEngine
         // Replace the constructor's synthetic-doc focus with the caller's actual item.
         // PopContextItem first drops the synthetic doc that the constructor seeded.
         context.PopContextItem();
-        context.PushContextItem(initialContextItem, 1, 1);
+        context.PushContextItem(context.ImportEntryValue(initialContextItem)!, 1, 1);
 
-        context.BeginSequenceCollection();
+        // A raw result keeps the markup written between its items (EndRawSequenceCollection).
+        if (options.ReturnRawXdm)
+            context.BeginOrderedSequenceCollection();
+        else
+            context.BeginSequenceCollection();
         try
         {
             if (options.InitialTemplate != null
-                || (!options.HasSourceDocument && _stylesheet.NamedTemplates.Keys.Any(k => k.LocalName == "initial-template")))
+                || (!options.HasSourceDocument && NoInitialMatchSelection(options) && _stylesheet.NamedTemplates.Keys.Any(IsDefaultInitialTemplate)))
             {
                 var initialTemplate = options.InitialTemplate
-                    ?? _stylesheet.NamedTemplates.Keys.First(k => k.LocalName == "initial-template");
+                    ?? _stylesheet.NamedTemplates.Keys.First(IsDefaultInitialTemplate);
                 if (context.FindNamedTemplate(initialTemplate) is null)
                     throw InitialTemplateNotFound(initialTemplate);
                 if (_stylesheet.IsPackage
@@ -1763,7 +1671,8 @@ public sealed partial class XsltTransformEngine
             }
             else
             {
-                var effectiveInitialMode = options.InitialMode ?? new QName(NamespaceId.None, "");
+                RequireEligibleInitialMode(options.InitialMode);
+                var effectiveInitialMode = EffectiveInitialMode(options.InitialMode);
                 // ContextItemExpression.Instance evaluates to '.' — the supplied item.
                 await context.ApplyTemplatesAsync(
                     ContextItemExpression.Instance,
@@ -1775,7 +1684,7 @@ public sealed partial class XsltTransformEngine
             context.PopContextItem();
         }
 
-        var rawItems = context.EndSequenceCollection();
+        var rawItems = options.ReturnRawXdm ? context.EndRawSequenceCollection() : context.EndSequenceCollection();
         SecondaryResultDocuments = context.SecondaryResults;
 
         if (rawItems.Count > 0)
@@ -3929,7 +3838,7 @@ public sealed partial class XsltTransformEngine
             // variable reference keeps the real apply-templates semantics — position(), last()
             // and sorting all see the whole selection — which iterating item by item here
             // would quietly lose.
-            context.GlobalVariables[InitialMatchSelectionVariable] = options.InitialModeSelectValue;
+            context.GlobalVariables[InitialMatchSelectionVariable] = context.ImportEntryValue(options.InitialModeSelectValue);
             return new VariableReference { Name = InitialMatchSelectionVariable };
         }
         return new XQuery.Parser.XQueryParserFacade { AllowNamespaceAxis = true }
@@ -3940,6 +3849,16 @@ public sealed partial class XsltTransformEngine
     {
         if (options.InitialParameters.Count == 0)
             return;
+
+        // The effective declaration of each global (the one global initialization uses: the highest
+        // import precedence wins): a supplied value is converted to the parameter's type and checked
+        // once (BoundExternalParameter), so binding and the global initialization read one value.
+        var effective = new List<GlobalDeclaration>();
+        CollectGlobalDeclarations(_stylesheet, effective, new HashSet<QName>());
+        var effectiveParams = new Dictionary<QName, GlobalDeclaration>();
+        foreach (var global in effective)
+            if (global.IsParam)
+                effectiveParams[global.Name] = global;
 
         var paramNames = new HashSet<QName>();
         foreach (var p in _stylesheet.Parameters)
@@ -3956,11 +3875,10 @@ public sealed partial class XsltTransformEngine
         {
             if (variableOnly.Contains(name))
                 continue;
-            // A node handed in from another engine arrives wrapped for cross-store transport;
-            // re-parse it into THIS store so its children resolve. Unwrapped, its Children
-            // NodeIds refer to the caller's store and the subtree reads as empty — a parameter
-            // <kid>text</kid> arrived as <kid/>.
-            context.GlobalVariables[name] = UnwrapCrossStoreValue(value, context._nodeStore);
+            // A node handed in from another engine is imported into this store (ExternalParameterValue).
+            context.GlobalVariables[name] = effectiveParams.TryGetValue(name, out var declaration)
+                ? context.BoundExternalParameter(name, value, declaration.As)
+                : context.ExternalParameterValue(name, value);
         }
     }
 
@@ -4134,13 +4052,10 @@ public sealed partial class XsltTransformEngine
             try
             {
             // If this is a param with an externally-supplied value, use that instead of the default
-            if (global.IsParam && externalParams.TryGetValue(global.Name, out var extValue))
+            if (global.IsParam && externalParams.TryGetValue(global.Name, out var suppliedValue))
             {
-                // Validate externally-supplied value against the param's as type
-                if (global.As != null)
-                    context.ValidateValueMatchesType(extValue, global.As, "XTTE0590",
-                        $"Parameter ${global.Name.LocalName}");
-                context.GlobalVariables[global.Name] = extValue;
+                // Converted to the declared type and checked once (BoundExternalParameter, XSLT 3.0 §9.5).
+                context.GlobalVariables[global.Name] = context.BoundExternalParameter(global.Name, suppliedValue, global.As);
             }
             else if (global.Select != null)
             {
@@ -4632,12 +4547,10 @@ public sealed partial class XsltTransformEngine
         try
         {
             var externalParams = context._options.InitialParameters;
-            if (global.IsParam && externalParams.TryGetValue(global.Name, out var extValue))
+            if (global.IsParam && externalParams.TryGetValue(global.Name, out var suppliedValue))
             {
-                if (global.As != null)
-                    context.ValidateValueMatchesType(extValue, global.As, "XTTE0590",
-                        $"Parameter ${global.Name.LocalName}");
-                context.GlobalVariables[global.Name] = extValue;
+                // Converted to the declared type and checked once (BoundExternalParameter, XSLT 3.0 §9.5).
+                context.GlobalVariables[global.Name] = context.BoundExternalParameter(global.Name, suppliedValue, global.As);
             }
             else if (global.Select != null)
             {
@@ -5344,8 +5257,6 @@ public sealed partial class XsltTransformEngine
     private async Task<string> TransformOnCurrentStackAsync(string xmlSource, XsltTransformOptions? options)
     {
         EnsureStrictStreamability(options);
-        RequireDeclaredNamesInStrictTypedModes();
-        MatchDeclaredNamesAsSchemaElementsInTypedModes();
         ArgumentNullException.ThrowIfNull(xmlSource);
         // Strip leading BOM character (U+FEFF) — XmlDocument.LoadXml rejects it
         if (xmlSource.Length > 0 && xmlSource[0] == '\uFEFF')
@@ -5370,8 +5281,8 @@ public sealed partial class XsltTransformEngine
         bool entryIsInitialTemplate = options?.InitialTemplate != null
             || options?.InitialFunction != null
             || (options?.HasSourceDocument == false
-                && _stylesheet.NamedTemplates.Keys.Any(k => k.LocalName == "initial-template"));
-        var initialModeKey = options?.InitialMode ?? new QName(NamespaceId.None, "");
+                && NoInitialMatchSelection(options) && _stylesheet.NamedTemplates.Keys.Any(IsDefaultInitialTemplate));
+        var initialModeKey = EffectiveInitialMode(options?.InitialMode);
         if (options != null)
         {
             options.SourceIsStreamed = SourceIsStreamedInput(options, entryIsInitialTemplate);
@@ -5386,6 +5297,9 @@ public sealed partial class XsltTransformEngine
             && options?.SourceValidation is not (Ast.ValidationMode.Strict or Ast.ValidationMode.Lax)
             && _stylesheet.Modes.TryGetValue(initialModeKey, out var initialModeDecl) && initialModeDecl.Streamable
             && !entryIsInitialTemplate
+            // A supplied match selection is a tree in memory: there is no streamed input, and the
+            // streaming pass would stream the placeholder in its place.
+            && NoInitialMatchSelection(options)
             && StreamingPassAnswersRight(options))
         {
             return await TransformStreamingAsync(xmlSource, options).ConfigureAwait(false);
@@ -5501,13 +5415,88 @@ public sealed partial class XsltTransformEngine
     }
 
     /// <summary>
+    /// The initial mode of a transformation (XSLT 3.0 §2.3.3): the mode requested, with
+    /// <c>#default</c> as the stylesheet's default mode and <c>#unnamed</c> as the unnamed mode;
+    /// when none is requested, the default mode of the stylesheet, or the unnamed mode when it
+    /// declares none. The raw, initial-item and streamed routes and the accumulators of the
+    /// source took the unnamed mode when none was requested, and so did a transformation from
+    /// the global context item, as in 3.2.0: its route can now be reached from fn:transform.
+    /// </summary>
+    internal static QName EffectiveInitialMode(XsltStylesheet stylesheet, QName? requested)
+    {
+        var mode = requested is null || requested.Value.LocalName == "#default" ? stylesheet.DefaultMode : requested;
+        return mode is not { } named || named.LocalName is "#unnamed" or "#default"
+            ? new QName(NamespaceId.None, "")
+            : named;
+    }
+
+    private QName EffectiveInitialMode(QName? requested) => EffectiveInitialMode(_stylesheet, requested);
+
+    /// <summary>
+    /// XTDE0045 for a requested initial mode that the stylesheet does not use, or that is not
+    /// eligible as an initial mode, on every route. Only the route that applies templates to a
+    /// source tree checked it: the raw and initial-item routes ran with a mode the stylesheet
+    /// does not have. The default mode (#unnamed, #default, or the one the stylesheet names) is
+    /// not checked, as the error applies to modes other than the default mode.
+    /// </summary>
+    private void RequireEligibleInitialMode(QName? requested)
+    {
+        if (requested is not { } m)
+            return;
+        var isDefaultMode = m.LocalName is "#unnamed" or "#default" or ""
+            || m.Equals(_stylesheet.DefaultMode);
+        if (isDefaultMode)
+            return;
+        // A mode is "used" if a template explicitly declares it (not just #all) or if it is
+        // declared via xsl:mode.
+        if (!_templateIndex.IsModeExplicitlyUsed(m) && !_stylesheet.Modes.ContainsKey(m))
+            throw new XsltException($"XTDE0045: The initial mode '{m.LocalName}' is not a mode used in the stylesheet");
+
+        // A mode explicitly exposed as private (via xsl:expose) is not eligible as an initial
+        // mode. This covers implicit modes (declared-modes="false") that never appear in
+        // _stylesheet.Modes but were matched by a wildcard/name expose with visibility="private".
+        // An implicitly-private mode (never named by an expose) remains eligible. See W3C
+        // package-001j.
+        if (_stylesheet.ExplicitlyExposedPrivateModes.Contains(m))
+            throw new XsltException($"XTDE0045: The initial mode '{m.LocalName}' is not eligible as an initial mode (it is explicitly exposed as private)");
+
+        // A mode is eligible as initial mode only if it has public or final visibility, or it is
+        // the default mode of the package. In a package, a top-level xsl:mode with no explicit
+        // visibility defaults to PRIVATE (the shared ParseVisibility default of public covers
+        // only non-package modules), so such modes are ineligible unless named in @default-mode.
+        // See W3C mode-1705b and mode-1714err.
+        if (_stylesheet.Modes.TryGetValue(m, out var modeDecl))
+        {
+            var effectiveVisibility = modeDecl.VisibilityAttr == null && _stylesheet.IsPackage
+                ? Ast.Visibility.Private
+                : modeDecl.Visibility;
+            if (effectiveVisibility is Ast.Visibility.Private)
+                throw new XsltException($"XTDE0045: The initial mode '{m.LocalName}' is not eligible as an initial mode (it has private visibility)");
+        }
+    }
+
+    /// <summary>
+    /// The template that runs when none is named: <c>xsl:initial-template</c>, in the XSLT
+    /// namespace. A template named <c>initial-template</c> in any namespace was run.
+    /// </summary>
+    private static bool IsDefaultInitialTemplate(QName name)
+        => name.Namespace == NamespaceId.Xslt && name.LocalName == "initial-template";
+
+    /// <summary>
+    /// No initial match selection is supplied: only then does <c>xsl:initial-template</c> run by
+    /// default. It ran before a supplied selection was applied.
+    /// </summary>
+    private static bool NoInitialMatchSelection(XsltTransformOptions? options)
+        => options is null || (options.InitialModeSelect == null && options.InitialModeSelectValue == null);
+
+    /// <summary>
     /// Returns true when <paramref name="initialMode"/> (or the default mode, when null)
     /// resolves to a declared streamable mode in the loaded stylesheet. Used by the facade
     /// to decide whether the streaming fast path applies.
     /// </summary>
     internal bool IsInitialModeStreamable(QName? initialMode = null)
     {
-        var key = initialMode ?? new QName(NamespaceId.None, "");
+        var key = EffectiveInitialMode(initialMode);
         return _stylesheet.Modes.TryGetValue(key, out var mode) && mode.Streamable;
     }
 
@@ -5557,6 +5546,7 @@ public sealed partial class XsltTransformEngine
     private bool SourceIsStreamedInput(XsltTransformOptions options, bool entryIsInitialTemplate)
         => !options.DisableStreaming
             && !entryIsInitialTemplate
+            && NoInitialMatchSelection(options)
             && IsInitialModeStreamable(options.InitialMode);
 
     /// <summary>Pushes the focus for global variables: <paramref name="item"/>, or an absent focus.</summary>
@@ -5613,7 +5603,7 @@ public sealed partial class XsltTransformEngine
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(output);
 
-        var initialModeKey = options?.InitialMode ?? new QName(NamespaceId.None, "");
+        var initialModeKey = EffectiveInitialMode(options?.InitialMode);
         if (!_stylesheet.Modes.TryGetValue(initialModeKey, out var initialModeDecl) || !initialModeDecl.Streamable)
             throw new XsltException(
                 "TransformAsync(XmlReader, TextWriter) requires a streamable initial mode. " +
@@ -5801,7 +5791,7 @@ public sealed partial class XsltTransformEngine
         // caller supplied, or with an absent focus. The streaming processor provides per-node
         // context during execution.
         options.SourceIsStreamed = true;
-        var globalFocus = ResolveGlobalContextItem(options, nodeStore);
+        var globalFocus = ResolveGlobalContextItem(options, nodeStore, context);
         PushGlobalFocus(context, globalFocus);
 
         await InitializeGlobalsInDependencyOrderAsync(context, outputBuilder).ConfigureAwait(false);
@@ -5855,7 +5845,7 @@ public sealed partial class XsltTransformEngine
         // to the original behavior so existing streaming stylesheets are unaffected.
         XsltTemplate? docNodeTemplate;
         using (var mc = context.AcquireMatchContext())
-            docNodeTemplate = _templateIndex.FindMatchingTemplate(syntheticDoc, options.InitialMode, mc.Value);
+            docNodeTemplate = _templateIndex.FindMatchingTemplate(syntheticDoc, EffectiveInitialMode(options.InitialMode), mc.Value);
 
         if (docNodeTemplate != null)
         {
@@ -5873,7 +5863,7 @@ public sealed partial class XsltTransformEngine
             bool subscriptionOnly = !bodyHasApplyTemplates;
 
             var docProcessor = new StreamingXmlProcessor(
-                _stylesheet, _templateIndex, context, nodeStore, options.InitialMode,
+                _stylesheet, _templateIndex, context, nodeStore, EffectiveInitialMode(options.InitialMode),
                 streamingAccumulators, docWatchers, docSubscriptions, subscriptionOnly)
             {
                 DocumentUri = options.SourceDocumentUri?.AbsoluteUri,
@@ -6007,7 +5997,7 @@ public sealed partial class XsltTransformEngine
         }
 
         var processor = new StreamingXmlProcessor(
-            _stylesheet, _templateIndex, context, nodeStore, options.InitialMode,
+            _stylesheet, _templateIndex, context, nodeStore, EffectiveInitialMode(options.InitialMode),
             streamingAccumulators)
         {
             DocumentUri = options.SourceDocumentUri?.AbsoluteUri,
@@ -6099,7 +6089,7 @@ public sealed partial class XsltTransformEngine
             options ?? new XsltTransformOptions(), probeStore);
         ctx.Owner = this;
         using (var mc = ctx.AcquireMatchContext())
-            docNodeTemplate = _templateIndex.FindMatchingTemplate(probeDoc, options?.InitialMode, mc.Value);
+            docNodeTemplate = _templateIndex.FindMatchingTemplate(probeDoc, EffectiveInitialMode(options?.InitialMode), mc.Value);
 
         return docNodeTemplate;
     }

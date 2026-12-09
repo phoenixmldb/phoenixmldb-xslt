@@ -143,6 +143,21 @@ internal sealed partial class DefaultXsltExecutionContext
                 {
                     Name = fc.Name,
                     Arguments = newArgs,
+                    ResolvedFunction = fc.ResolvedFunction,
+                    Location = fc.Location,
+                };
+            }
+
+            // name := value: the value may hold a watched sub-expression.
+            case PhoenixmlDb.XQuery.Ast.KeywordArgument keyword:
+            {
+                var rw = RewriteWithWatcherVariables(keyword.Value, watchers);
+                if (ReferenceEquals(rw, keyword.Value)) return expr;
+                return new PhoenixmlDb.XQuery.Ast.KeywordArgument
+                {
+                    Name = keyword.Name,
+                    Value = rw,
+                    Location = keyword.Location,
                 };
             }
 

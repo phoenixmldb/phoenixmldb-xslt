@@ -32,8 +32,11 @@ namespace PhoenixmlDb.Xslt;
 /// trees built externally see the same canonical mappings the engine uses.
 /// </para>
 /// </remarks>
-public sealed class XdmInMemoryStore : INodeBuilder, IXdmNodeStore
+public sealed class XdmInMemoryStore : INodeBuilder, IXdmNodeStore, PhoenixmlDb.XQuery.Execution.IOrderedOwner
 {
+    // Its number among owners, taken when it is made: trees of two stores are in the order the stores were made.
+    private readonly long _ownerNumber = PhoenixmlDb.XQuery.Execution.NodeIdentity.NextOwnerNumber();
+    long PhoenixmlDb.XQuery.Execution.IOrderedOwner.OwnerNumber => _ownerNumber;
     private readonly Dictionary<NodeId, XdmNode> _nodes = new();
     private ulong _nextId = 1;
     private readonly Dictionary<string, NamespaceId> _nsToId = new(StringComparer.Ordinal);
@@ -163,6 +166,12 @@ public sealed class XdmInMemoryStore : INodeBuilder, IXdmNodeStore
         _openTreeStart = _nextId;
         return new TemporaryTreeScope(this, previous);
     }
+
+    /// <summary>Whether a temporary tree is being built: the nodes registered now are that tree's.</summary>
+    internal bool HasOpenTree => _openTree is not null;
+
+    /// <summary>The number of id runs recorded for temporary trees.</summary>
+    internal int TreeRangeCount => _treeRanges.Count;
 
     internal readonly struct TemporaryTreeScope : IDisposable
     {

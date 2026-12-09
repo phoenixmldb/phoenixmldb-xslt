@@ -36,7 +36,9 @@ internal sealed partial class DefaultXsltExecutionContext
 
     private void SerializeElement(XdmElement elem)
     {
-        var nsUri = _nodeStore?.GetNamespaceUri(elem.Namespace) ?? "";
+        // The element's attributes, children and namespace ids are read in its own store: it can be
+        // a node of another store, whose ids name other nodes and URIs in the run store.
+        var storeless = StorelessPolicy.RunCreated(_nodeStore);
         var prefix = elem.Prefix ?? "";
         var localName = elem.LocalName;
         var qname = !string.IsNullOrEmpty(prefix) ? $"{prefix}:{localName}" : localName;
@@ -47,7 +49,7 @@ internal sealed partial class DefaultXsltExecutionContext
         var nsBindings = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var nsDecl in elem.NamespaceDeclarations)
         {
-            var nsDeclUri = _nodeStore?.GetNamespaceUri(nsDecl.Namespace) ?? "";
+            var nsDeclUri = OwnerReader.CopiedUri(elem, nsDecl.Namespace, _nodeStore);
             var nsDeclPrefix = nsDecl.Prefix ?? "";
             nsBindings[nsDeclPrefix] = nsDeclUri;
             if (IsRedundantDeclaration(nsDeclPrefix, nsDeclUri))
@@ -63,7 +65,7 @@ internal sealed partial class DefaultXsltExecutionContext
             // deep-copied element retains its attributes (e.g. <record id="a">). The
             // legacy "child is XdmAttribute" guard below is kept defensively for any
             // store shape that threads attributes through the child list.
-            foreach (var attr in _nodeStore.GetAttributes(elem))
+            foreach (var attr in OwnerReader.AttributesOf(elem, storeless))
             {
                 var attrPrefix0 = attr.Prefix ?? "";
                 var attrName0 = !string.IsNullOrEmpty(attrPrefix0)
@@ -72,7 +74,7 @@ internal sealed partial class DefaultXsltExecutionContext
                 _sink.Attribute(attrName0, attr.Value);
             }
             var childElements = new List<XdmNode>();
-            foreach (var child in _nodeStore.GetChildren(elem))
+            foreach (var child in OwnerReader.ChildrenOf(elem, storeless))
             {
                 if (child is XdmAttribute attr)
                 {
@@ -378,11 +380,13 @@ internal sealed partial class DefaultXsltExecutionContext
     private bool HasInScopeDefaultNamespace(XdmElement elem)
     {
         if (_nodeStore == null) return false;
-        for (XdmNode? n = elem; n is XdmElement e; n = e.Parent is { } pid && pid != NodeId.None ? _nodeStore.GetNode(pid) : null)
+        // Its ancestors and their namespace ids are read in its own store.
+        var storeless = StorelessPolicy.RunCreated(_nodeStore);
+        for (XdmNode? n = elem; n is XdmElement e; n = OwnerReader.ParentOf(e, storeless))
         {
             foreach (var nsDecl in e.NamespaceDeclarations)
                 if (string.IsNullOrEmpty(nsDecl.Prefix))
-                    return !string.IsNullOrEmpty(_nodeStore.GetNamespaceUri(nsDecl.Namespace));
+                    return !string.IsNullOrEmpty(OwnerReader.UriOf(e, nsDecl.Namespace, storeless));
         }
         return false;
     }
@@ -405,13 +409,19 @@ internal sealed partial class DefaultXsltExecutionContext
             case XdmDocument doc:
                 if (_nodeStore != null)
                 {
-                    foreach (var child in _nodeStore.GetChildren(doc))
+                    // Read in the document's own store, which need not be the run store.
+                    foreach (var child in OwnerReader.ChildrenOf(doc, StorelessPolicy.RunCreated(_nodeStore)))
                         SerializeNode(child, copyNamespaces, faithfulNamespaces);
                 }
                 break;
 
             case XdmElement elem:
             {
+                // The element's attributes, children, parent and namespace ids are read in its own
+                // store: it can be a node of another store, whose ids name other nodes and URIs in
+                // the run store.
+                var storeless = StorelessPolicy.RunCreated(_nodeStore);
+                var elemAttributes = _nodeStore != null ? OwnerReader.AttributesOf(elem, storeless) : null;
                 var eName = !string.IsNullOrEmpty(elem.Prefix) ? $"{elem.Prefix}:{elem.LocalName}" : elem.LocalName;
                 _sink.StartElementOpen(eName);
 
@@ -419,7 +429,7 @@ internal sealed partial class DefaultXsltExecutionContext
                 var nsBindings = new Dictionary<string, string>();
                 foreach (var nsDecl in elem.NamespaceDeclarations)
                 {
-                    var uri = _nodeStore?.GetNamespaceUri(nsDecl.Namespace) ?? "";
+                    var uri = OwnerReader.CopiedUri(elem, nsDecl.Namespace, _nodeStore);
                     var prefix = nsDecl.Prefix ?? "";
 
                     // A default-namespace undeclaration (xmlns="") at the node the copy starts
@@ -442,9 +452,9 @@ internal sealed partial class DefaultXsltExecutionContext
                     {
                         var isUsedByElement = prefix == (elem.Prefix ?? "");
                         var isUsedByAttr = false;
-                        if (_nodeStore != null)
+                        if (elemAttributes != null)
                         {
-                            foreach (var a in _nodeStore.GetAttributes(elem))
+                            foreach (var a in elemAttributes)
                             {
                                 if (a.Prefix == prefix && !string.IsNullOrEmpty(prefix))
                                 {
@@ -475,7 +485,7 @@ internal sealed partial class DefaultXsltExecutionContext
                     if (string.IsNullOrEmpty(elem.Prefix))
                     {
                         // Unprefixed element in null namespace — always undeclare
-                        var elemNsUri = _nodeStore?.GetNamespaceUri(elem.Namespace) ?? "";
+                        var elemNsUri = OwnerReader.CopiedUri(elem, elem.Namespace, _nodeStore);
                         if (string.IsNullOrEmpty(elemNsUri))
                             needsUndeclaration = true;
                     }
@@ -493,15 +503,14 @@ internal sealed partial class DefaultXsltExecutionContext
                         // element lacks, indicating we need to preserve the undeclaration.
                         if (_nodeStore != null)
                         {
-                            var parentNode = elem.Parent.HasValue && elem.Parent.Value != NodeId.None
-                                ? _nodeStore.GetNode(elem.Parent.Value) : null;
+                            var parentNode = OwnerReader.ParentOf(elem, storeless);
                             if (parentNode is XdmElement parentElem)
                             {
                                 foreach (var nsDecl in parentElem.NamespaceDeclarations)
                                 {
                                     if (string.IsNullOrEmpty(nsDecl.Prefix))
                                     {
-                                        var parentNsUri = _nodeStore.GetNamespaceUri(nsDecl.Namespace) ?? "";
+                                        var parentNsUri = OwnerReader.CopiedUri(parentElem, nsDecl.Namespace, _nodeStore);
                                         if (!string.IsNullOrEmpty(parentNsUri))
                                             needsUndeclaration = true;
                                         break;
@@ -540,7 +549,7 @@ internal sealed partial class DefaultXsltExecutionContext
                     var elemPrefixForFixup = elem.Prefix ?? "";
                     if (!nsBindings.ContainsKey(elemPrefixForFixup))
                     {
-                        var elemNsUri = _nodeStore?.GetNamespaceUri(elem.Namespace) ?? "";
+                        var elemNsUri = OwnerReader.CopiedUri(elem, elem.Namespace, _nodeStore);
                         // Fixup covers both prefixed elements AND the default namespace (prefix "").
                         // The default case is essential for copy-namespaces="no": an unprefixed
                         // element whose namespace is INHERITED (not locally declared) — e.g. a deep
@@ -555,9 +564,9 @@ internal sealed partial class DefaultXsltExecutionContext
                 }
 
                 // Serialize attributes
-                if (_nodeStore != null)
+                if (elemAttributes != null)
                 {
-                    foreach (var a in _nodeStore.GetAttributes(elem))
+                    foreach (var a in elemAttributes)
                     {
                         var aName = a.Prefix != null ? $"{a.Prefix}:{a.LocalName}" : a.LocalName;
                         _sink.Attribute(aName, a.Value);
@@ -577,7 +586,7 @@ internal sealed partial class DefaultXsltExecutionContext
                 var hasChildren = false;
                 if (_nodeStore != null)
                 {
-                    var children = _nodeStore.GetChildren(elem).ToList();
+                    var children = OwnerReader.ChildrenOf(elem, storeless);
                     if (children.Count > 0)
                     {
                         hasChildren = true;
@@ -2029,10 +2038,11 @@ internal sealed partial class DefaultXsltExecutionContext
         // The resource policy judges the document before either load path touches it, and both
         // read the URI it authorised (a file at its canonical path).
         // The host's own content first: with it, neither load path below opens anything by name.
+        // Who asks: the module that runs this instruction (ResourceRequest.ModuleUri).
         byte[]? hostSource = null;
         try
         {
-            if (PhoenixmlDb.XQuery.Security.ResourceGate.HostContent(Policy, resolvedUri.AbsoluteUri, null,
+            if (PhoenixmlDb.XQuery.Security.ResourceGate.HostContent(Policy, resolvedUri.AbsoluteUri, Caller,
                     PhoenixmlDb.XQuery.Security.ResourceAccessKind.ReadDocument) is { } supplied)
                 hostSource = supplied.ReadBytes().Bytes;
         }
@@ -2542,11 +2552,16 @@ internal sealed partial class DefaultXsltExecutionContext
     {
         var attrPrefix = attr.Prefix;
         var attrLocalName = attr.LocalName;
+        // The namespace id is the attribute's own store's: its URI is read there, not in the run
+        // store, where the same id can name another URI.
+        var attrNamespaceUri = attr.Namespace == NamespaceId.None
+            ? null
+            : OwnerReader.UriOf(attr, attr.Namespace, StorelessPolicy.RunCreated(_nodeStore));
 
         // Namespace fixup: emit namespace declaration for prefixed attributes
         if (!string.IsNullOrEmpty(attrPrefix) && attrPrefix != "xml" && _sequenceAccumulator == null)
         {
-            var attrNsUri = _nodeStore?.GetNamespaceUri(attr.Namespace) ?? "";
+            var attrNsUri = attrNamespaceUri ?? "";
             if (!string.IsNullOrEmpty(attrNsUri))
             {
                 if (!IsNamespaceInScope(attrPrefix, attrNsUri))
@@ -2565,8 +2580,7 @@ internal sealed partial class DefaultXsltExecutionContext
 
         // An unprefixed attribute can carry Prefix "" (the streamed paths build it so) as well as null.
         var aName = !string.IsNullOrEmpty(attrPrefix) ? $"{attrPrefix}:{attrLocalName}" : attrLocalName;
-        WriteAttribute(aName, attr.Value,
-            attr.Namespace == NamespaceId.None ? null : _nodeStore?.GetNamespaceUri(attr.Namespace));
+        WriteAttribute(aName, attr.Value, attrNamespaceUri);
     }
 
     private static readonly System.Buffers.SearchValues<char> AuthorityEnd = System.Buffers.SearchValues.Create("/?#");

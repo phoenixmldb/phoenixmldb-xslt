@@ -258,9 +258,21 @@ internal sealed class XsltTransformFunction : PhoenixmlDb.XQuery.Ast.XQueryFunct
         // silent on it.
         string? principalInputXml = null;
         Uri? resolvedSourceUri = null;
-        if (sourceNode is Xdm.Nodes.XdmNode principalSourceNode)
+        // The source node is not serialized and parsed again: F&O 3.1 fn:transform makes it the
+        // initial match selection (apply-templates invocation) and the root of its tree the global
+        // context item. The run reads the copy it is given of that tree, and a node of the copy it
+        // returns is the caller's own node (EntryNodeImport). A parsed copy started at a new root, gave
+        // the node no ancestors or siblings, and returned copies.
+        Xdm.Nodes.XdmNode? startNode = null;
+        if (sourceNode is Xdm.Nodes.XdmNode principalSourceNode && !initialTemplate.HasValue)
         {
-            principalInputXml = _context.SerializeXdmNodeToXml(principalSourceNode);
+            startNode = principalSourceNode;
+        }
+        else if (sourceNode is Xdm.Nodes.XdmNode templateSourceNode)
+        {
+            // With an initial template the source node is the context of that template, as before
+            // (a call-template invocation; not changed here).
+            principalInputXml = _context.SerializeXdmNodeToXml(templateSourceNode);
         }
         else if (sourceLocation != null)
         {
@@ -273,6 +285,8 @@ internal sealed class XsltTransformFunction : PhoenixmlDb.XQuery.Ast.XQueryFunct
         object? initialModeSelectValue = null;
         if (initialMatchSelection != null && !hasSource && !initialTemplate.HasValue)
             initialModeSelectValue = initialMatchSelection;
+        if (startNode != null)
+            initialModeSelectValue = startNode;
 
         // An initial-match-selection given ALONGSIDE an initial-template used to be dropped on the
         // floor: the branch above requires !initialTemplate.HasValue, and nothing else looked at
@@ -291,6 +305,13 @@ internal sealed class XsltTransformFunction : PhoenixmlDb.XQuery.Ast.XQueryFunct
             if (sel is not object?[])
                 initialContextItem = sel;
         }
+        // With a source node as the start node, the root of its tree is the global context item when no other is
+        // given (F&O 3.1 fn:transform, source-node).
+        if (startNode != null)
+        {
+            var startRoot = OwnerReader.RootOf(startNode, StorelessPolicy.RunCreated(_context._nodeStore));
+            globalContextItem ??= startRoot;
+        }
 
         // Build initial parameters from static-params (they serve as both compile-time
         // and runtime values) plus any regular stylesheet-params
@@ -308,15 +329,15 @@ internal sealed class XsltTransformFunction : PhoenixmlDb.XQuery.Ast.XQueryFunct
         // values, but these carry real XDM items and must NOT be string-valued the way
         // static-params are (those are compile-time strings). Applied second so an explicit
         // stylesheet-params entry wins over a same-named static one.
-        // Node-valued parameters must cross into the inner engine the same way function-params
-        // do: serialized, then re-parsed into the inner store. Passing the node itself hands
-        // over Children NodeIds that mean nothing there, so the subtree arrives EMPTY — a
-        // parameter <kid>text</kid> became <kid/>. function-params has always wrapped; these
-        // three did not.
+        // Node-valued parameters cross into the inner run as they are: the run imports a node of another
+        // store with its whole tree (EntryNodeImport, one copy per tree, shared with source-node and the
+        // global context item), so the stylesheet gets the given node with its parent and siblings, and a
+        // node of that copy it returns is the caller's node. Serialized, an element that is not its tree's
+        // root was read back as the root element.
         if (TransformParameterOptions.Read(options, "stylesheet-params") is { } styleParams)
         {
             foreach (var (name, value) in styleParams)
-                initialParams[name] = XsltTransformEngine.WrapNodesForCrossStoreTransport(value, _context);
+                initialParams[name] = value;
         }
         // template-params and tunnel-params are deliberately NOT wrapped. Measured 2026-09-03:
         // wrapping them regressed external_nested-template-call and external_nested-function-call

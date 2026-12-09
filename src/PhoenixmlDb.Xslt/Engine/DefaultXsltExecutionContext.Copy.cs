@@ -1018,6 +1018,8 @@ internal sealed partial class DefaultXsltExecutionContext
             var staged = new List<NodeId>(tcCopyElems!.Count);
             var enclosingScope = tc.CurrentInScope;
             var parityUnsafe = false;
+            // The open element's attributes take their ids before the copies do.
+            tc.BeforeChildBuiltElsewhere();
             foreach (var srcElem in tcCopyElems!)
             {
                 var cloneId = CloneSubtreeDeep(srcElem, null, copyNs);
@@ -1227,6 +1229,11 @@ internal sealed partial class DefaultXsltExecutionContext
             {
                 var id = _nodeStore!.NextId();
                 var cloneDoc = forceDocument ?? e.Document;
+                // The source's attributes and children are read in its own store, and its namespace
+                // ids are given this store's ids for the same URIs: the source can be a node of
+                // another store, whose ids name other nodes and URIs here.
+                var storeless = StorelessPolicy.RunCreated(_nodeStore);
+                var sourceAttributes = OwnerReader.AttributesOf(e, storeless);
                 var decls = System.Collections.Immutable.ImmutableArray.CreateBuilder<Xdm.NamespaceBinding>();
                 // When materialising into Document 0 (the divergent copy-of routing), the
                 // namespace axis reads a constructed element's own NamespaceDeclarations with NO
@@ -1249,7 +1256,7 @@ internal sealed partial class DefaultXsltExecutionContext
                         var usedByAttr = false;
                         if (!string.IsNullOrEmpty(prefix))
                         {
-                            foreach (var a in _nodeStore.GetAttributes(e))
+                            foreach (var a in sourceAttributes)
                             {
                                 if (a.Prefix == prefix) { usedByAttr = true; break; }
                             }
@@ -1257,7 +1264,7 @@ internal sealed partial class DefaultXsltExecutionContext
                         if (!usedByElem && !usedByAttr)
                             continue;
                     }
-                    decls.Add(nb);
+                    decls.Add(OwnerReader.MapBinding(e, nb, _nodeStore, storeless));
                 }
                 // Namespace inheritance (XSLT 3.0 §11.9.1, inherit-namespaces="yes", the default):
                 // a copy placed in a new parent also has the parent's bindings for the prefixes it
@@ -1282,12 +1289,12 @@ internal sealed partial class DefaultXsltExecutionContext
                     }
                 }
                 var attrIds = new List<NodeId>();
-                foreach (var a in _nodeStore.GetAttributes(e))
+                foreach (var a in sourceAttributes)
                 {
                     var aid = _nodeStore.NextId();
                     var attributeCopy = new XdmAttribute
                     {
-                        Id = aid, Document = cloneDoc, Namespace = a.Namespace,
+                        Id = aid, Document = cloneDoc, Namespace = OwnerReader.MapNamespace(a, a.Namespace, _nodeStore, storeless),
                         LocalName = a.LocalName, Prefix = a.Prefix, Value = a.Value, Parent = id,
                         TypeAnnotation = _copyPreservesAnnotations ? a.TypeAnnotation : Xdm.XdmTypeName.UntypedAtomic,
                         // is-id and is-idrefs are unchanged when the annotations are stripped
@@ -1301,17 +1308,18 @@ internal sealed partial class DefaultXsltExecutionContext
                     attrIds.Add(aid);
                 }
                 var childIds = new List<NodeId>();
-                foreach (var c in _nodeStore.GetChildren(e))
-                    childIds.Add(CloneSubtreeDeep(c, id, copyNamespaces, forceDocument, inherited));
+                foreach (var childId in e.Children)
+                    childIds.Add(CloneSubtreeDeep(OwnerReader.Required(e, childId, storeless), id, copyNamespaces, forceDocument, inherited));
                 var clone = new XdmElement
                 {
                     StringValueResolver = _nodeStore.StringValueResolver,
-                    Id = id, Document = cloneDoc, Namespace = e.Namespace,
+                    Id = id, Document = cloneDoc, Namespace = OwnerReader.MapNamespace(e, e.Namespace, _nodeStore, storeless),
                     LocalName = e.LocalName, Prefix = e.Prefix,
                     Attributes = attrIds.Count == 0 ? XdmElement.EmptyAttributes : System.Collections.Immutable.ImmutableArray.CreateRange(attrIds),
                     Children = childIds.Count == 0 ? XdmElement.EmptyChildren : System.Collections.Immutable.ImmutableArray.CreateRange(childIds),
                     NamespaceDeclarations = decls.Count == 0 ? XdmElement.EmptyNamespaceDeclarations : decls.ToImmutable(),
                     Parent = parent,
+                    // A type name's namespace id is the schema type table's, not a store's: kept as it is.
                     TypeAnnotation = _copyPreservesAnnotations ? e.TypeAnnotation : Xdm.XdmTypeName.Untyped,
                     IsIdContent = e.IsIdContent,
                 };
@@ -1359,16 +1367,24 @@ internal sealed partial class DefaultXsltExecutionContext
     {
         if (item is XdmAttribute attr)
         {
-            return new XdmAttribute
+            // The name's namespace id is the source's own store's: give the copy this store's id for
+            // the same URI, then an owner of its own (FreeValues), so its namespace is read here.
+            var store = _nodeStore;
+            var mappedNamespace = store is null ? attr.Namespace
+                : OwnerReader.MapNamespace(attr, attr.Namespace, store, StorelessPolicy.RunCreated(store));
+            using (FreeValues.OpenTree(store))
             {
-                Document = DocumentId.None,
-                LocalName = attr.LocalName,
-                Prefix = attr.Prefix,
-                Namespace = attr.Namespace,
-                Value = attr.Value,
-                Id = _nodeStore?.NextId() ?? NodeId.None,
-                Parent = NodeId.None
-            };
+                return FreeValues.Register(store, new XdmAttribute
+                {
+                    Document = DocumentId.None,
+                    LocalName = attr.LocalName,
+                    Prefix = attr.Prefix,
+                    Namespace = mappedNamespace,
+                    Value = attr.Value,
+                    Id = FreeValues.NextId(store),
+                    Parent = NodeId.None
+                });
+            }
         }
         if (item is XdmNamespace ns)
         {

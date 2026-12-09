@@ -42,12 +42,13 @@ public sealed class XIncludeTransformTests : IDisposable
         var t = new XsltTransformer();
         await t.LoadStylesheetAsync(xslt);
         t.SetSourceDocumentUri(new Uri(srcPath));
-        t.EnableXInclude(resolver: new PhoenixmlDb.Core.Xml.LocalFileResourceResolver { AllowedRoots = [_dir] });
+        t.EnableXInclude(resolver: new PhoenixmlDb.Core.Xml.LocalFileResourceResolver { AllowedRoots = [Path.GetFullPath(_dir)] });
 
         var src = await File.ReadAllTextAsync(srcPath);
         var ex = await Assert.ThrowsAsync<XsltException>(() =>
             t.TransformAsync(src));
         // The message no longer names the file: that would tell a caller which paths exist.
         ex.Message.Should().Contain("could not read a local file");
+        ex.InnerException.Should().BeOfType<PhoenixmlDb.Core.Xml.XIncludeException>();
     }
 }

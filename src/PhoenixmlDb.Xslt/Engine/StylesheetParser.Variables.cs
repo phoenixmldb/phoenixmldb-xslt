@@ -34,6 +34,9 @@ public sealed partial class StylesheetParser
                 _staticVariables[qname] = val == "true";
             else if (long.TryParse(val, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var l))
                 _staticVariables[qname] = l;
+            // An integer past the range of long is an xs:integer too: it became an xs:double.
+            else if (System.Numerics.BigInteger.TryParse(val, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var big))
+                _staticVariables[qname] = big;
             else if (double.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d))
                 _staticVariables[qname] = d;
             else

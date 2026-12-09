@@ -71,7 +71,10 @@ public sealed partial class XsltTransformEngine
     {
         if (options is null or { DisableStreaming: true })
             return null;
-        var initialModeKey = options.InitialMode ?? new QName(NamespaceId.None, "");
+        // A supplied match selection is not a streamed input: nothing is read whole.
+        if (!NoInitialMatchSelection(options))
+            return null;
+        var initialModeKey = EffectiveInitialMode(options.InitialMode);
         if (!_stylesheet.Modes.TryGetValue(initialModeKey, out var mode) || !mode.Streamable)
             return null;
         if (options.SourceValidation is Ast.ValidationMode.Strict or Ast.ValidationMode.Lax)

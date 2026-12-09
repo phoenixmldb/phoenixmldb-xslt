@@ -75,10 +75,13 @@ public sealed partial class StylesheetParser
 
     // The resolver for external entities and DTDs in a stylesheet (only with AllowDtdProcessing):
     // under a resource policy, only where it allows DTD processing and only from allowed locations.
-    private System.Xml.XmlResolver? EntityResolver() => ResourcePolicy switch
+    // Who asks: the module whose text names the entity (ResourceRequest.ModuleUri).
+    private System.Xml.XmlResolver? EntityResolver(Uri? module) => ResourcePolicy switch
     {
         null => new System.Xml.XmlUrlResolver(),
-        { AllowDtdProcessing: true } policy => new PhoenixmlDb.XQuery.Security.PolicyXmlResolver(policy),
+        { AllowDtdProcessing: true } policy => new PhoenixmlDb.XQuery.Security.PolicyXmlResolver(policy,
+            PhoenixmlDb.XQuery.Security.ResourceAccessKind.ReadDocument,
+            PhoenixmlDb.XQuery.Security.ResourceGate.Caller(module?.AbsoluteUri, module?.AbsoluteUri)),
         _ => null,
     };
 
@@ -3096,6 +3099,16 @@ public sealed partial class StylesheetParser
                 GetSourceLocation(context));
     }
 
+
+    /// <summary>
+    /// The namespace of an unprefixed element name in a sequence type (as="element(x)"):
+    /// xpath-default-namespace, or no namespace without one (XSLT 3.0 §5.1.2). It had none, which a
+    /// test reads as any namespace. Null for a prefixed or Q{} name, or with no context element.
+    /// </summary>
+    private static string? UnprefixedElementNamespaceOf(string name, XElement? context)
+        => name.Contains(':', StringComparison.Ordinal) || name.StartsWith("Q{", StringComparison.Ordinal) || context is null
+            ? null
+            : GetXpathDefaultNamespace(context) ?? "";
 
     /// <summary>
     /// Splits a possibly-prefixed XML name into (localName, namespaceUri). Resolves prefixes

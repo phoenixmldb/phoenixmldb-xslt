@@ -22,6 +22,9 @@ public sealed class XsltTestRunner
     private readonly string _testDataPath;
     private readonly XsltConfiguration _config;
 
+    // XInclude reads local files only below an approved folder: the suite's own.
+    private readonly PhoenixmlDb.Core.Xml.LocalFileResourceResolver _xIncludeResolver;
+
     /// <summary>
     /// Test-set files named by a fixture that were not found on disk. Non-empty means the
     /// corpus is missing or mislocated, NOT that its cases were filtered out — a distinction
@@ -50,6 +53,7 @@ public sealed class XsltTestRunner
     {
         _testDataPath = testDataPath;
         _config = config ?? new XsltConfiguration();
+        _xIncludeResolver = new PhoenixmlDb.Core.Xml.LocalFileResourceResolver { AllowedRoots = [Path.GetFullPath(testDataPath)] };
     }
 
     /// <summary>
@@ -1278,16 +1282,7 @@ public sealed class XsltTestRunner
                 // hrefs resolve against the source base URI, and EnableXInclude's contract
                 // requires one to be set.
                 if (testCase.Environment.PrincipalSourceXInclude)
-                {
-                    // Core denies local reads unless a root is allowed; the suite's own
-                    // fixtures live beside the principal source.
-                    var root = Path.GetDirectoryName(Path.GetFullPath(
-                        testCase.Environment.PrincipalSource ?? ""));
-                    transformer.EnableXInclude(resolver: new PhoenixmlDb.Core.Xml.LocalFileResourceResolver
-                    {
-                        AllowedRoots = root is null ? [] : [root],
-                    });
-                }
+                    transformer.EnableXInclude(resolver: _xIncludeResolver);
 
                 // Set source select expression if specified (e.g., select="/doc" to use doc element as initial context)
                 if (testCase.Environment.PrincipalSourceSelect != null)

@@ -45,11 +45,10 @@ public sealed class XsltTransformProvider : ITransformProvider
         var deliveryFormat = GetStringOption(options, "delivery-format") ?? "document";
         // initial-template is an xs:QName per spec, exactly like initial-function below.
         // Reading it only as a string kept the local name and silently dropped the namespace.
-        var initialTemplateQName = GetOption(options, "initial-template") as QName?;
-        var initialTemplate = initialTemplateQName is null
-            ? GetStringOption(options, "initial-template")
-            : null;
-        var initialMode = GetStringOption(options, "initial-mode");
+        // initial-mode is one too: read as a string, a mode in a namespace lost its namespace, and a
+        // "Q{uri}local" string (as the XSLT side reads one) named no mode.
+        var initialTemplate = GetQNameOption(options, "initial-template");
+        var initialMode = GetQNameOption(options, "initial-mode");
         // initial-function is a QName (xs:QName per spec); function-params is an array.
         // Used by Saxon-style fn:transform invocations that target an xsl:function rather
         // than apply-templates / a named template. Without these the provider would fall
@@ -67,6 +66,12 @@ public sealed class XsltTransformProvider : ITransformProvider
         // static base URI just like stylesheet-location does.
         var sourceLocation = GetStringOption(options, "source-location");
         var staticParamsMap = GetOption(options, "static-params") as IDictionary<object, object?>;
+        // Read as XsltTransformFunction reads them for stylesheet callers; this side read none of
+        // them, so a query's initial-match-selection, post-process and package-name were dropped.
+        var initialMatchSelection = GetOption(options, "initial-match-selection");
+        var postProcessFn = GetOption(options, "post-process") as PhoenixmlDb.XQuery.Ast.XQueryFunction;
+        var packageName = GetStringOption(options, "package-name");
+        var packageVersion = GetStringOption(options, "package-version");
 
         // Unwrap single-item arrays (from map constructor)
         if (sourceNode is object?[] srcArr && srcArr.Length == 1)
@@ -154,10 +159,34 @@ public sealed class XsltTransformProvider : ITransformProvider
         {
             stylesheetXml = stylesheetText;
         }
+        else if (packageName != null)
+        {
+            // The package is found in the catalog the caller's vendor options name (a query has no
+            // stylesheet catalog of its own), as XsltTransformFunction finds one in its stylesheet's.
+            // Under a resource policy no such catalog is honoured.
+            Uri? catalogBase = context.StaticBaseUri is { } sb && Uri.TryCreate(sb, UriKind.Absolute, out var sbu) ? sbu : null;
+            var catalog = policy is null
+                ? VendorOptionPackages.BuildCatalog(options, node => SerializeNode(node, nodeStore), catalogBase)
+                : null;
+            if (catalog == null || !catalog.TryGetValue(packageName, out var entries))
+                throw new XQueryException("FOXT0001", $"Package '{packageName}' not found");
+            var matchedFile = Engine.StylesheetParser.SelectMatchingPackage(entries, packageVersion, PackageVersionResolution.Highest)
+                ?? throw new XQueryException("FOXT0001", $"No matching version for package '{packageName}' (requested '{packageVersion}')");
+            // The location is a URI (a vendor-options entry gives file:///...); a relative one resolves against
+            // the catalog's base, not the process folder. Only a file: URI is read here: any other scheme would
+            // turn into a local path of the same name (new Uri("http://h/a.xsl").LocalPath is "/a.xsl").
+            var location = Uri.TryCreate(matchedFile, UriKind.Absolute, out var absolute) ? absolute
+                : catalogBase is not null && Uri.TryCreate(catalogBase, matchedFile, out var resolved) ? resolved
+                : null;
+            if (location is null || !string.Equals(location.Scheme, Uri.UriSchemeFile, StringComparison.Ordinal))
+                throw new XQueryException("FOXT0001", $"Package '{packageName}' has a location that is not a file: '{matchedFile}'");
+            stylesheetXml = await File.ReadAllTextAsync(location.LocalPath).ConfigureAwait(false);
+            baseUri = location;
+        }
         else
         {
             throw new XQueryException("FOXT0001",
-                "No stylesheet specified (stylesheet-location, stylesheet-node, or stylesheet-text required)");
+                "No stylesheet specified (stylesheet-location, stylesheet-node, stylesheet-text, or package-name required)");
         }
 
         // Build static params dictionary
@@ -196,25 +225,37 @@ public sealed class XsltTransformProvider : ITransformProvider
         await transformer.LoadStylesheetAsync(stylesheetXml, baseUri, staticParams, packageCatalog).ConfigureAwait(false);
 
         // Set initial template / mode / function
-        if (initialTemplateQName is { } tmplQName)
+        if (initialTemplate is { } tmpl)
+            transformer.SetInitialTemplate(tmpl.LocalName, tmpl.NamespaceUri);
+        if (initialMode is { } mode)
+            transformer.SetInitialMode(mode.LocalName, mode.NamespaceUri);
+        // global-context-item (item()), read as the XSLT side reads it (a one-item array is its item). It
+        // was not read here, so "." in a global variable was XPDY0002. A node of the caller's store is
+        // read as the run's own copy (EntryNodeImport).
+        if (GetOption(options, "global-context-item") is { } globalContextItem)
+            transformer.SetGlobalContextItem(globalContextItem is object?[] { Length: 1 } one ? one[0] : globalContextItem);
+        // initial-match-selection: the items templates are applied to (apply-templates invocation,
+        // F&O 3.1 §16.3.2). With an initial-template it is not part of the invocation and is ignored;
+        // a source (source-node / source-location) is the match selection itself.
+        if (initialMatchSelection != null && sourceNode is null && sourceLocation is null && initialTemplate is null)
+            transformer.SetInitialModeSelectValue(initialMatchSelection);
+        // source-node with no initial template (apply-templates invocation, F&O 3.1 fn:transform): the
+        // node itself is the initial match selection and the root of its tree the global context item
+        // when none is given. It is not serialized and parsed again: the run reads its copy of the tree,
+        // and a node of that copy it returns is the caller's own node (EntryNodeImport). A parsed copy
+        // started at a new root, gave the node no ancestors or siblings, and returned copies.
+        XdmNode? startNode = null;
+        if (initialTemplate is null && sourceNode is XdmNode given)
+            startNode = given;
+        if (startNode != null)
         {
-            // Same RuntimeNamespace/ExpandedNamespace subtlety as initial-function below:
-            // fn:QName(uri, local) populates RuntimeNamespace, so ResolvedNamespace is the
-            // one to read. Dropping it looked up {}main for a template declared
-            // name="app:main" and reported "Named template 'main' not found" — a message
-            // naming the template it had just failed to qualify.
-            transformer.SetInitialTemplate(
-                tmplQName.LocalName,
-                !string.IsNullOrEmpty(tmplQName.ResolvedNamespace) ? tmplQName.ResolvedNamespace : null);
+            transformer.SetInitialModeSelectValue(startNode);
+            if (GetOption(options, "global-context-item") is null)
+                transformer.SetGlobalContextItem(Engine.OwnerReader.RootOf(startNode,
+                    callingQuery is { } query
+                        ? Engine.StorelessPolicy.QueryProvider(query)
+                        : Engine.StorelessPolicy.HostResolver(null)));
         }
-        else if (initialTemplate != null)
-        {
-            // A plain string stays supported: it is what a lenient caller passes, and it
-            // carries no namespace to lose.
-            transformer.SetInitialTemplate(initialTemplate);
-        }
-        if (initialMode != null)
-            transformer.SetInitialMode(initialMode);
         if (initialFunctionQName is { } funcQName)
         {
             // fn:QName(uri, qname) populates RuntimeNamespace, not ExpandedNamespace
@@ -296,7 +337,7 @@ public sealed class XsltTransformProvider : ITransformProvider
         // Hoisted so the result-base computation below can use the resolved source URI as the
         // result tree's base when the principal input came from source-location.
         Uri? resolvedSourceUri = null;
-        if (sourceNode is XdmNode srcNode)
+        if (startNode is null && sourceNode is XdmNode srcNode)
         {
             inputXml = SerializeNode(srcNode, nodeStore);
         }
@@ -386,7 +427,12 @@ public sealed class XsltTransformProvider : ITransformProvider
             // xs:boolean from xsl:evaluate, where ?output came back empty under both
             // 'document' and 'serialized' because the boolean's serialization
             // ("true"/"false") didn't reparse to a useful XDM document.
-            var rawValue = await transformer.TransformToValueOrMarkupAsync(inputXml, queryToken).ConfigureAwait(false);
+            // With source-node as the start node, the engine's raw route, as the stylesheet side runs it:
+            // the value route returns typed items only for the JSON and adaptive output methods, so a
+            // node of the caller's tree that the stylesheet returned came back as markup, parsed again.
+            var rawValue = startNode != null
+                ? await transformer.TransformRawValueAsync(inputXml, queryToken).ConfigureAwait(false)
+                : await transformer.TransformToValueOrMarkupAsync(inputXml, queryToken).ConfigureAwait(false);
             // The engine wraps any XdmNode/XdmDocument items in raw-delivery results as
             // CrossStoreNodeRef so we can re-anchor them in the XQuery store here —
             // inner-store NodeIds don't resolve outside (Martin Honnen: subtrees came
@@ -405,7 +451,7 @@ public sealed class XsltTransformProvider : ITransformProvider
             // stands, markup characters and all.
             if (reanchored is Engine.XsltTransformEngine.SerializedMarkup markup)
                 reanchored = markup.Text.Contains('<', StringComparison.Ordinal)
-                    ? await ParseRawResultToXdmAsync(markup.Text, nodeStore).ConfigureAwait(false) ?? markup.Text
+                    ? await ParseRawResultToXdmAsync(markup.Text, nodeStore, policy, context.ModuleLocation, queryToken).ConfigureAwait(false) ?? markup.Text
                     : markup.Text;
             resultMap["output"] = reanchored;
         }
@@ -421,7 +467,7 @@ public sealed class XsltTransformProvider : ITransformProvider
             {
                 // 'document' default — parse result XML back to XDM document
                 resultMap["output"] = !string.IsNullOrEmpty(result)
-                    ? await ParseResultToXdmAsync(result, nodeStore, resultBaseUri).ConfigureAwait(false)
+                    ? await ParseResultToXdmAsync(result, nodeStore, resultBaseUri, policy, context.ModuleLocation, queryToken).ConfigureAwait(false)
                     : null;
             }
         }
@@ -443,7 +489,18 @@ public sealed class XsltTransformProvider : ITransformProvider
                 {
                     secondaryBase = resolvedHref.AbsoluteUri;
                 }
-                resultMap[href] = await ParseResultToXdmAsync(content, nodeStore, secondaryBase).ConfigureAwait(false);
+                resultMap[href] = await ParseResultToXdmAsync(content, nodeStore, secondaryBase, policy, context.ModuleLocation, queryToken).ConfigureAwait(false);
+            }
+        }
+
+        // post-process: applied to each result, principal and secondary, in the form it is delivered
+        // in; its value takes the result's place (F&O 3.1 §16.3.2), as XsltTransformFunction does.
+        if (postProcessFn != null)
+        {
+            foreach (var key in new List<object>(resultMap.Keys))
+            {
+                var uri = key as string ?? key.ToString() ?? "";
+                resultMap[key] = await postProcessFn.InvokeAsync([uri, resultMap[key]], context).ConfigureAwait(false);
             }
         }
 
@@ -464,6 +521,27 @@ public sealed class XsltTransformProvider : ITransformProvider
     {
         options.TryGetValue(key, out var val);
         return val;
+    }
+
+    /// <summary>
+    /// An xs:QName option (initial-template, initial-mode) as a local name and a namespace URI (null for
+    /// none), read as the XSLT side reads it: an xs:QName, a "Q{uri}local" string, or a plain name. An
+    /// xs:QName made by fn:QName(uri, local) has its namespace in RuntimeNamespace, so ResolvedNamespace
+    /// is the one to read: dropping it looked up {}main for a template declared name="app:main".
+    /// </summary>
+    private static (string LocalName, string? NamespaceUri)? GetQNameOption(IDictionary<object, object?> options, string key)
+    {
+        if (!options.TryGetValue(key, out var val) || val is null)
+            return null;
+        if (val is QName qn)
+            return (qn.LocalName, string.IsNullOrEmpty(qn.ResolvedNamespace) ? null : qn.ResolvedNamespace);
+        var text = StringValueOf(val);
+        if (text.StartsWith("Q{", StringComparison.Ordinal) && text.IndexOf('}', 2) is var close and > 0)
+        {
+            var uri = text[2..close];
+            return (text[(close + 1)..], uri.Length == 0 ? null : uri);
+        }
+        return (text, null);
     }
 
     /// <summary>
@@ -488,65 +566,95 @@ public sealed class XsltTransformProvider : ITransformProvider
     /// </summary>
     internal static object? ReanchorCrossStoreResult(object? value, INodeBuilder? outerBuilder)
     {
-        if (value is null || outerBuilder is null) return value;
+        if (value is null) return value;
+        // A caller with no store to build in gets the nodes in a store of their own: never the
+        // wrapper, which is not a node.
+        outerBuilder ??= new XQuery.XdmDocumentStore();
         // One parsed tree per DISTINCT root, shared across the whole result. Parsing per item
         // would put two <book> siblings into two separate copies of their document, so
         // $r[1]/.. is $r[2]/.. would be false and each would report itself as the only child.
-        var trees = new Dictionary<string, NodeId?>(StringComparer.Ordinal);
-        if (value is Engine.XsltTransformEngine.CrossStoreNodeRef wrapped)
-            return ReanchorOne(wrapped, outerBuilder, trees);
-        if (value is object?[] arr)
+        // A root is the inner node itself where the wrapper has it: two trees that serialize
+        // alike are still two trees.
+        var trees = new Dictionary<object, NodeId?>(RootKeyComparer.Instance);
+        return Reanchor(value, outerBuilder, trees);
+    }
+
+    private static object? Reanchor(object? value, INodeBuilder builder, Dictionary<object, NodeId?> trees)
+    {
+        switch (value)
         {
-            var anyWrapped = false;
-            for (var i = 0; i < arr.Length; i++)
+            case Engine.XsltTransformEngine.CrossStoreNodeRef wrapped:
+                return ReanchorOne(wrapped, builder, trees);
+            case object?[] arr:
             {
-                if (arr[i] is Engine.XsltTransformEngine.CrossStoreNodeRef) { anyWrapped = true; break; }
+                var result = new object?[arr.Length];
+                for (var i = 0; i < arr.Length; i++)
+                    result[i] = Reanchor(arr[i], builder, trees);
+                return result;
             }
-            if (!anyWrapped) return arr;
-            var result = new object?[arr.Length];
-            for (var i = 0; i < arr.Length; i++)
-            {
-                result[i] = arr[i] is Engine.XsltTransformEngine.CrossStoreNodeRef w
-                    ? ReanchorOne(w, outerBuilder, trees)
-                    : arr[i];
-            }
-            return result;
+            default:
+                return value;
         }
-        return value;
+    }
+
+    /// <summary>Inner root nodes by reference; serialized roots (no inner node known) by their text.</summary>
+    private sealed class RootKeyComparer : IEqualityComparer<object>
+    {
+        internal static readonly RootKeyComparer Instance = new();
+
+        public new bool Equals(object? x, object? y)
+            => x is string a && y is string b ? string.Equals(a, b, StringComparison.Ordinal) : ReferenceEquals(x, y);
+
+        public int GetHashCode(object obj)
+            => obj is string s ? StringComparer.Ordinal.GetHashCode(s) : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 
     private static object? ReanchorOne(
         Engine.XsltTransformEngine.CrossStoreNodeRef wrapped, INodeBuilder builder,
-        Dictionary<string, NodeId?> trees)
+        Dictionary<object, NodeId?> trees)
     {
+        // One owner = keep: a node the caller's store already holds (a run in the caller's own store)
+        // comes back as itself, with its identity.
+        if (wrapped.Node is { } own && (ReferenceEquals(own.Store, builder) || ReferenceEquals(builder.GetNode(own.Id), own)))
+            return own;
         if (string.IsNullOrEmpty(wrapped.Xml)) return null;
         var store = builder as INodeStore;
         try
         {
             // Wrapped.Xml is the serialized ROOT of the node's tree, not the node — so the
             // ancestors survive the crossing. Parse it once per distinct root.
-            if (!trees.TryGetValue(wrapped.Xml, out var docId))
+            var key = wrapped.Root ?? wrapped.Xml;
+            if (!trees.TryGetValue(key, out var docId))
             {
                 var doc = new System.Xml.XmlDocument { PreserveWhitespace = true };
                 doc.LoadXml(wrapped.Xml);
                 var parsed = PhoenixmlDb.XQuery.Functions.ParseXmlFunction.ConvertToXdm(doc, builder);
                 docId = parsed.Id;
-                trees[wrapped.Xml] = docId;
+                trees[key] = docId;
             }
             if (docId is not { } rootDocId || store?.GetNode(rootDocId) is not XdmDocument localDoc)
                 return null;
 
+            // A root that was an element has no document node over it: its path starts at that
+            // element, not at the document node the parse put over it.
+            object? current = localDoc;
+            if (wrapped.RootIsElement)
+            {
+                if (localDoc.DocumentElement is not { } rootId || store.GetNode(rootId) is not XdmElement rootElement)
+                    return null;
+                current = rootElement;
+            }
+
             // No path means the node WAS the root — the pre-existing case.
             if (wrapped.ChildPath is not { Length: > 0 } path)
             {
-                if (wrapped.IsElement && localDoc.DocumentElement is { } rid
+                if (!wrapped.RootIsElement && wrapped.IsElement && localDoc.DocumentElement is { } rid
                     && store.GetNode(rid) is XdmElement rootElem)
-                    return rootElem;
-                return localDoc;
+                    current = rootElem;
+                return current;
             }
 
-            // Walk the recorded child indices down from the document node.
-            object? current = localDoc;
+            // Walk the recorded child indices down from the root.
             foreach (var idx in path)
             {
                 var kids = current switch
@@ -730,7 +838,8 @@ public sealed class XsltTransformProvider : ITransformProvider
         throw new XQueryException("FOXT0001", $"Cannot read '{location}': unsupported URI scheme '{authorized.Scheme}'");
     }
 
-    private static async ValueTask<object?> ParseRawResultToXdmAsync(string xml, INodeStore? nodeStore)
+    private static async ValueTask<object?> ParseRawResultToXdmAsync(string xml, INodeStore? nodeStore,
+        PhoenixmlDb.XQuery.Security.ResourcePolicy? policy, string? moduleLocation, CancellationToken cancellationToken)
     {
         // A serialized result document opens with an XML declaration. It is legal there and
         // illegal inside the wrapper this parse needs, so it has to come off first — the same
@@ -741,7 +850,7 @@ public sealed class XsltTransformProvider : ITransformProvider
         if (declarationEnd >= 0)
             xml = xml[(declarationEnd + 2)..].TrimStart();
 
-        var parsed = await ParseResultToXdmAsync($"<_wrap_>{xml}</_wrap_>", nodeStore, null).ConfigureAwait(false);
+        var parsed = await ParseResultToXdmAsync($"<_wrap_>{xml}</_wrap_>", nodeStore, null, policy, moduleLocation, cancellationToken).ConfigureAwait(false);
         if (parsed is not XdmDocument wrapperDoc
             || !wrapperDoc.DocumentElement.HasValue
             || nodeStore is null)
@@ -762,6 +871,16 @@ public sealed class XsltTransformProvider : ITransformProvider
             child.Parent = null;
             children.Add(child);
         }
+        // The wrapper leaves the store, in a store that can change it, so that no node of the store lists
+        // them: an update finds the parent of a target whose Parent is not set in its store's child lists,
+        // and found the wrapper (an insert before a raw result went into it instead of raising XUDY0029).
+        // The wrapper as a whole, not each child: one removal, whatever the size of the result. Its
+        // document no longer lists it. Nothing reads the wrapper or its document after this method.
+        if (nodeStore is PhoenixmlDb.XQuery.Execution.IUpdatableNodeStore updatable)
+        {
+            updatable.RemoveChild(wrapperDoc.Id, wrapper.Id);
+            updatable.RemoveNode(wrapper.Id);
+        }
 
         return children.Count switch
         {
@@ -771,10 +890,11 @@ public sealed class XsltTransformProvider : ITransformProvider
         };
     }
 
-    private static async ValueTask<object?> ParseResultToXdmAsync(string xml, INodeStore? nodeStore, string? resultBaseUri)
+    private static ValueTask<object?> ParseResultToXdmAsync(string xml, INodeStore? nodeStore, string? resultBaseUri,
+        PhoenixmlDb.XQuery.Security.ResourcePolicy? policy, string? moduleLocation, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(xml))
-            return null;
+            return ValueTask.FromResult<object?>(null);
 
         if (nodeStore is INodeBuilder builder)
         {
@@ -783,44 +903,51 @@ public sealed class XsltTransformProvider : ITransformProvider
                 var xmlDoc = new XmlDocument { PreserveWhitespace = true };
                 xmlDoc.LoadXml(xml);
 
-                // Use the XQuery engine's parse-xml helper to build an XDM tree.
-                // We instantiate ParseXmlFunction and invoke it — this is the simplest
-                // way to reuse the existing ConvertToXdm logic without duplicating it.
-                var parseXml = new ParseXmlFunction();
-                var result = await parseXml.InvokeAsync(
-                    [xml],
-                    new SimpleExecutionContext(builder)).ConfigureAwait(false);
-                if (result is XdmDocument xdmDoc)
-                {
-                    // Temp/result trees have no document URI, but per XSLT 3.0 the document
-                    // node of a result tree carries the static base URI of the constructing
-                    // instruction (never null). DocBook's fp:run-transforms calls fn:transform
-                    // and runs its m:docbook pass over this tree; a null base produced
-                    // base-uri(.)='' → FORG0002 in fn:resolve-uri downstream.
-                    xdmDoc.DocumentUri = null;
-                    xdmDoc.BaseUri = resultBaseUri;
-                    return xdmDoc;
-                }
-                return result ?? xml;
+                // The tree is built as fn:parse-xml builds it, in the calling query: it stops on
+                // the query's cancellation.
+                cancellationToken.ThrowIfCancellationRequested();
+                return ValueTask.FromResult<object?>(ParseResultDocument(xml, builder, resultBaseUri, policy, moduleLocation, cancellationToken));
             }
             catch (XmlException)
             {
                 // Not well-formed XML — return as string
-                return xml;
+                return ValueTask.FromResult<object?>(xml);
             }
         }
 
         // No node builder — return serialized string
-        return xml;
+        return ValueTask.FromResult<object?>(xml);
     }
 
     /// <summary>
-    /// Minimal execution context that exposes a node store for XDM tree construction.
+    /// The second parse of a result: what fn:parse-xml does with no base URI, under the calling
+    /// query's resource policy (with none, nothing outside the result text is read): the same reader
+    /// and the same FODC0006 for a text it refuses, with the calling query's cancellation passed to
+    /// the conversion.
     /// </summary>
-    private sealed class SimpleExecutionContext(INodeBuilder nodeBuilder)
-        : PhoenixmlDb.XQuery.Ast.ExecutionContext
+    private static XdmDocument ParseResultDocument(string xml, INodeBuilder builder, string? resultBaseUri,
+        PhoenixmlDb.XQuery.Security.ResourcePolicy? policy, string? moduleLocation, CancellationToken cancellationToken)
     {
-        public object? ContextItem => null;
-        public INodeStore? NodeStore => nodeBuilder;
+        XdmDocument xdmDoc;
+        try
+        {
+            // The calling query's policy governs this parse as it governs fn:parse-xml. With no policy,
+            // nothing outside the result text is read.
+            var doc = ParseXmlFunction.LoadXmlWithDtd(xml, baseUri: null,
+                policy: policy ?? PhoenixmlDb.XQuery.Security.ResourcePolicy.InMemoryOnly, moduleLocation: moduleLocation);
+            xdmDoc = ParseXmlFunction.ConvertToXdm(doc, builder, documentUri: null, cancellationToken);
+        }
+        catch (XmlException ex)
+        {
+            throw new PhoenixmlDb.XQuery.Functions.XQueryException("FODC0006", $"Error parsing XML: {ex.Message}");
+        }
+        // Temp/result trees have no document URI, but per XSLT 3.0 the document
+        // node of a result tree carries the static base URI of the constructing
+        // instruction (never null). DocBook's fp:run-transforms calls fn:transform
+        // and runs its m:docbook pass over this tree; a null base produced
+        // base-uri(.)='' → FORG0002 in fn:resolve-uri downstream.
+        xdmDoc.DocumentUri = null;
+        xdmDoc.BaseUri = resultBaseUri;
+        return xdmDoc;
     }
 }

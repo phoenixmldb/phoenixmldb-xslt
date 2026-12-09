@@ -15,20 +15,21 @@ public sealed class SourceXIncludeUnderPolicyTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("phx-source-xinclude").FullName;
     private readonly string _allowed;
+    private readonly string _outside;
     private readonly string _secret;
 
     public SourceXIncludeUnderPolicyTests()
     {
         _allowed = Directory.CreateDirectory(Path.Combine(_dir, "allowed")).FullName;
-        var outside = Directory.CreateDirectory(Path.Combine(_dir, "outside")).FullName;
-        File.WriteAllText(Path.Combine(outside, "secret.xml"), "<s>outside-content</s>");
+        _outside = Directory.CreateDirectory(Path.Combine(_dir, "outside")).FullName;
+        File.WriteAllText(Path.Combine(_outside, "secret.xml"), "<s>outside-content</s>");
         File.WriteAllText(Path.Combine(_allowed, "part.xml"), "<p>inside-content</p>");
-        _secret = new Uri(Path.Combine(outside, "secret.xml")).AbsoluteUri;
+        _secret = new Uri(Path.Combine(_outside, "secret.xml")).AbsoluteUri;
     }
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
-    private async Task<string> RunAsync(string href, bool withPolicy)
+    private async Task<string> RunAsync(string href, bool withPolicy, string? root = null)
     {
         var transformer = new XsltTransformer
         {
@@ -40,7 +41,7 @@ public sealed class SourceXIncludeUnderPolicyTests : IDisposable
               <xsl:template match="/"><out><xsl:value-of select="."/></out></xsl:template>
             </xsl:stylesheet>
             """, new Uri("urn:test:main.xsl"));
-        transformer.EnableXInclude(resolver: new PhoenixmlDb.Core.Xml.LocalFileResourceResolver { AllowedRoots = [_dir] });
+        transformer.EnableXInclude(resolver: root is null ? null : new PhoenixmlDb.Core.Xml.LocalFileResourceResolver { AllowedRoots = [root] });
         transformer.SetSourceDocumentUri(new Uri(Path.Combine(_allowed, "source.xml")));
         try
         {
@@ -63,6 +64,11 @@ public sealed class SourceXIncludeUnderPolicyTests : IDisposable
         => (await RunAsync("part.xml", withPolicy: true)).Should().Be("<out>inside-content</out>");
 
     [Fact]
-    public async Task With_no_policy_the_include_is_read_as_before()
-        => (await RunAsync(_secret, withPolicy: false)).Should().Be("<out>outside-content</out>");
+    public async Task With_no_policy_an_include_below_an_approved_root_is_read()
+        => (await RunAsync(_secret, withPolicy: false, root: _outside)).Should().Be("<out>outside-content</out>");
+
+    [Fact]
+    public async Task With_no_policy_and_no_root_a_local_include_is_refused()
+        => (await RunAsync(_secret, withPolicy: false)).Should().StartWith("error: ")
+            .And.NotContain("outside-content").And.NotContain("secret").And.NotContain(_outside);
 }

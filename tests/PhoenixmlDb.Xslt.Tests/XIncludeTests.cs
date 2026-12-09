@@ -3,6 +3,7 @@ using System.IO;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using PhoenixmlDb.Xslt;
+using PhoenixmlDb.Xslt.Engine;
 using Xunit;
 
 namespace PhoenixmlDb.Xslt.Tests;
@@ -31,6 +32,10 @@ public sealed class XIncludeTests : IDisposable
 
     private static Uri FileUri(string path) => new(path, UriKind.Absolute);
 
+    // The test's folder as the one folder whose files XInclude may read.
+    private PhoenixmlDb.Core.Xml.LocalFileResourceResolver Approved()
+        => new() { AllowedRoots = [Path.GetFullPath(_dir)] };
+
     [Fact]
     public async Task Principal_source_xi_include_is_expanded_before_transform()
     {
@@ -55,7 +60,7 @@ public sealed class XIncludeTests : IDisposable
 
         var transformer = new XsltTransformer();
         transformer.SetSourceDocumentUri(FileUri(masterPath));
-        transformer.EnableXInclude(resolver: new PhoenixmlDb.Core.Xml.LocalFileResourceResolver { AllowedRoots = [_dir] });
+        transformer.EnableXInclude(resolver: Approved());
         await transformer.LoadStylesheetAsync(ss, new Uri("file:///tmp/xi/style.xsl"));
 
         var result = (await transformer.TransformAsync(master)).Trim();
@@ -85,7 +90,7 @@ public sealed class XIncludeTests : IDisposable
 
         var transformer = new XsltTransformer();
         transformer.SetSourceDocumentUri(FileUri(masterPath));
-        transformer.EnableXInclude(resolver: new PhoenixmlDb.Core.Xml.LocalFileResourceResolver { AllowedRoots = [_dir] });
+        transformer.EnableXInclude(resolver: Approved());
         await transformer.LoadStylesheetAsync(ss, new Uri("file:///tmp/xi/style.xsl"));
 
         var result = (await transformer.TransformAsync(master)).Trim();
@@ -121,5 +126,38 @@ public sealed class XIncludeTests : IDisposable
 
         var result = (await transformer.TransformAsync(master)).Trim();
         result.Should().Be("<out count=\"0\"/>");
+    }
+
+    [Fact]
+    public async Task Without_an_approved_folder_a_local_include_is_not_read()
+    {
+        await File.WriteAllTextAsync(Path.Combine(_dir, "a.xml"), "<item>included</item>");
+        var masterPath = Path.Combine(_dir, "master.xml");
+        const string master = """
+            <doc xmlns:xi="http://www.w3.org/2001/XInclude">
+              <chap><xi:include href="a.xml"/></chap>
+            </doc>
+            """;
+        await File.WriteAllTextAsync(masterPath, master);
+
+        const string ss = """
+            <t:transform xmlns:t="http://www.w3.org/1999/XSL/Transform" version="3.0">
+              <t:output method="xml" omit-xml-declaration="yes"/>
+              <t:template match="/">
+                <out><t:value-of select="//item"/></out>
+              </t:template>
+            </t:transform>
+            """;
+
+        var transformer = new XsltTransformer();
+        transformer.SetSourceDocumentUri(FileUri(masterPath));
+        transformer.EnableXInclude();
+        await transformer.LoadStylesheetAsync(ss, new Uri("file:///tmp/xi/style.xsl"));
+
+        var act = () => transformer.TransformAsync(master);
+
+        var ex = (await act.Should().ThrowAsync<XsltException>()).Which;
+        ex.Message.Should().Contain("AllowedRoots");
+        ex.InnerException.Should().BeOfType<PhoenixmlDb.Core.Xml.XIncludeException>();
     }
 }

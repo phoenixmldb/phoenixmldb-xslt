@@ -50,6 +50,11 @@ internal static class StreamedBodyShape
 
     private static bool ProvenForElement(XsltSequenceConstructor body, XsltStylesheet stylesheet)
     {
+        // A call with keyword arguments (name := value): the streaming readers take arguments by
+        // position, and the planner puts them in parameter order for the plan only. Such a body
+        // is run on the buffered input (KeywordArguments).
+        if (CompiledNameResolution.HoldsKeywordArgument(body))
+            return false;
         var walkers = new List<XsltInstruction>();
         CollectWalkers(body, walkers);
         if (walkers.Count > 1)
@@ -85,6 +90,11 @@ internal static class StreamedBodyShape
 
     private static bool ProvenForDocument(XsltSequenceConstructor body, XsltStylesheet stylesheet)
     {
+        // A call with keyword arguments (name := value): the streaming readers take arguments by
+        // position, and the planner puts them in parameter order for the plan only. Such a body
+        // is run on the buffered input (KeywordArguments).
+        if (CompiledNameResolution.HoldsKeywordArgument(body))
+            return false;
         var scan = new StreamingExpressionScanner().ScanWithSubscriptions(body);
         var watchers = scan.Watchers ?? [];
         var subscriptions = scan.Subscriptions ?? [];
@@ -136,6 +146,11 @@ internal static class StreamedBodyShape
 
     private static bool AnsweredAfterThePass(XsltSequenceConstructor body, XsltStylesheet stylesheet)
     {
+        // A call with keyword arguments (name := value): the streaming readers take arguments by
+        // position, and the planner puts them in parameter order for the plan only. Such a body
+        // is run on the buffered input (KeywordArguments).
+        if (CompiledNameResolution.HoldsKeywordArgument(body))
+            return false;
         var scan = new StreamingExpressionScanner().ScanWithSubscriptions(body);
         if (scan.Watchers is { Count: > 0 } || scan.Subscriptions is { Count: > 0 })
             return false;

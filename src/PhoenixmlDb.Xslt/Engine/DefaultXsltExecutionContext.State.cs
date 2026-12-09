@@ -1291,7 +1291,12 @@ internal sealed partial class DefaultXsltExecutionContext
         if (options.Collections != null)
             _documentResolver.SetCollections(options.Collections);
         if (options.ResourcePolicy != null)
-            _policyResolver = new PhoenixmlDb.XQuery.Security.PolicyEnforcingResolver(_documentResolver, options.ResourcePolicy);
+            _policyResolver = new PhoenixmlDb.XQuery.Security.PolicyEnforcingResolver(_documentResolver, options.ResourcePolicy)
+            {
+                // A document or collection node the host's resolver returns from another store is read
+                // as the run's own copy, in the same copy as a parameter from that tree (EntryNodeImport).
+                HostNodeImport = node => (XdmNode)ImportEntryValue(node)!,
+            };
         // Seed the resolver cache with the source document for identity preservation
         if (source is XdmDocument sourceDoc)
         {

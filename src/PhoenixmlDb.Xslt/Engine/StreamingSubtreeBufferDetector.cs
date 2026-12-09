@@ -60,16 +60,19 @@ internal static class StreamingSubtreeBufferDetector
     public static bool RequiresSubtreeBuffer(XsltSequenceConstructor? body)
     {
         if (body == null) return false;
-        if (_cache.TryGetValue(body, out var cached))
-            return ReferenceEquals(cached, _trueBox);
+        // GetValue keeps the entry that is already in the table: two transformations of one
+        // compiled stylesheet can scan the same body at the same time, and the second add
+        // of the same key threw.
+        return ReferenceEquals(_cache.GetValue(body, static b => ScanRequiresBuffer(b) ? _trueBox : _falseBox), _trueBox);
+    }
 
-        var result = false;
+    private static bool ScanRequiresBuffer(XsltSequenceConstructor body)
+    {
         foreach (var insn in body.Instructions)
         {
-            if (InstructionRequiresBuffer(insn)) { result = true; break; }
+            if (InstructionRequiresBuffer(insn)) return true;
         }
-        _cache.Add(body, result ? _trueBox : _falseBox);
-        return result;
+        return false;
     }
 
     private static bool InstructionRequiresBuffer(XsltInstruction insn)
@@ -793,6 +796,8 @@ internal static class StreamingSubtreeBufferDetector
     {
         switch (expr)
         {
+            case KeywordArgument keyword:
+                return NavigatesInput(keyword.Value);
             case ContextItemExpression:
             case PathExpression:
             case StepExpression:
@@ -900,6 +905,8 @@ internal static class StreamingSubtreeBufferDetector
     {
         switch (expr)
         {
+            case KeywordArgument keyword:
+                return SelectReferencesContextAccumulator(keyword.Value, beforeOnly);
             case null:
                 return false;
             case FunctionCallExpression fc:
@@ -931,6 +938,16 @@ internal static class StreamingSubtreeBufferDetector
     {
         switch (expr)
         {
+            case KeywordArgument keyword:
+                return SelectAbsorbsInput(keyword.Value);
+            // Arguments written as name := value are not in parameter order: any argument that
+            // reads the input counts. Keyword bodies never stream (StreamedBodyShape).
+            case FunctionCallExpression keywordCall when KeywordArguments.HasKeyword(keywordCall)
+                && ClassifyAbsorbing(keywordCall) is not AbsorbingKind.None:
+                foreach (var arg in keywordCall.Arguments)
+                    if (NavigatesInput(arg) || SelectAbsorbsInput(arg))
+                        return true;
+                return false;
             case FunctionCallExpression fc:
                 switch (ClassifyAbsorbing(fc))
                 {
@@ -1020,8 +1037,13 @@ internal static class StreamingSubtreeBufferDetector
             _ => -1,
         };
 
-        return collationArgIndex >= 0
-            && fc.Arguments.Count > collationArgIndex
+        if (collationArgIndex < 0)
+            return false;
+        // Arguments written as name := value are not in parameter order: any argument that reads
+        // the input counts. Keyword bodies never stream (StreamedBodyShape).
+        if (KeywordArguments.HasKeyword(fc))
+            return fc.Arguments.Any(NavigatesInput);
+        return fc.Arguments.Count > collationArgIndex
             && NavigatesInput(fc.Arguments[collationArgIndex]);
     }
 
@@ -1116,7 +1138,9 @@ internal static class StreamingSubtreeBufferDetector
                 return SelectCopiesWholeContextItem(seq.Items[0]);
             case FunctionCallExpression fc when IsSnapshotOrCopyOf(fc):
                 if (fc.Arguments.Count == 0) return true;
-                return fc.Arguments.Count == 1 && IsBareContextItem(fc.Arguments[0]);
+                // copy-of and snapshot have one parameter, so its value is the operand however
+                // it is written.
+                return fc.Arguments.Count == 1 && IsBareContextItem(KeywordArguments.Operand(fc.Arguments[0]));
             default:
                 return false;
         }
@@ -1454,6 +1478,8 @@ internal static class StreamingSubtreeBufferDetector
     {
         switch (expr)
         {
+            case KeywordArgument keyword:
+                return ExprCallsAbsorbingFunction(keyword.Value, functions);
             case FunctionCallExpression fc:
                 if (functions.TryGetValue((fc.Name, fc.Arguments.Count), out var fn)
                     && fn.Streamability == "absorbing")
@@ -1480,6 +1506,8 @@ internal static class StreamingSubtreeBufferDetector
     {
         switch (expr)
         {
+            case KeywordArgument keyword:
+                return ExpressionUsesSnapshot(keyword.Value);
             case FunctionCallExpression fc when IsSnapshotOrCopyOf(fc):
                 // Zero-argument copy-of()/snapshot() takes the CONTEXT node — for a matched
                 // template that is the matched element, so the call snapshots the whole
@@ -1535,6 +1563,8 @@ internal static class StreamingSubtreeBufferDetector
     {
         switch (expr)
         {
+            case KeywordArgument keyword:
+                return TouchesMatchedSubtree(keyword.Value);
             case ContextItemExpression:
                 return true;
 
@@ -1634,6 +1664,8 @@ internal static class StreamingSubtreeBufferDetector
     {
         switch (expr)
         {
+            case KeywordArgument keyword:
+                return ExpressionNavigatesChildOrDescendant(keyword.Value);
             case ContextItemExpression:
                 // `.` atomizes to the concatenation of descendant text — subtree-consuming.
                 return true;

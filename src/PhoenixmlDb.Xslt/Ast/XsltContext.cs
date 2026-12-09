@@ -19,6 +19,15 @@ public class XsltContext
     public Func<NodeId, XdmNode?>? NodeResolver { get; set; }
 
     /// <summary>
+    /// The node with <paramref name="id"/> that <paramref name="from"/> names (its parent, its document
+    /// element), read in <paramref name="from"/>'s own store when it has one: ids are given per store,
+    /// so the same id names another node in another store. A node with no store is read through
+    /// <see cref="NodeResolver"/>, as before.
+    /// </summary>
+    internal XdmNode? NodeOf(XdmNode from, NodeId id)
+        => Engine.OwnerReader.Related(from, id, Engine.StorelessPolicy.HostResolver(NodeResolver));
+
+    /// <summary>
     /// Evaluates predicates during pattern matching.
     /// Parameters: (stepNode, expression, position, size, matchedNode) → bool
     /// - stepNode: The node being checked at the current step (may be an ancestor for multi-step patterns)

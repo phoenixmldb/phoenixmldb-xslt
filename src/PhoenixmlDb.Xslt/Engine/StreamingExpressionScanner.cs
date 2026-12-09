@@ -388,6 +388,12 @@ internal sealed class StreamingExpressionScanner
     {
         switch (expr)
         {
+            // A call with keyword arguments matches no shape below (they read arguments by
+            // position); its argument values are scanned as any other subexpression. Keyword
+            // bodies never stream (StreamedBodyShape).
+            case FunctionCallExpression keywordCall when KeywordArguments.HasKeyword(keywordCall):
+                break;
+
             // An aggregate over a value computed from each element (xslt#462): folded as the
             // elements are read, so memory does not grow with their number.
             case FunctionCallExpression foldCall when TryRecognizeFoldedAggregate(foldCall) is { } fold:
@@ -688,6 +694,9 @@ internal sealed class StreamingExpressionScanner
                 foreach (var arg in fc.Arguments)
                     ScanExpression(arg);
                 break;
+            case KeywordArgument keyword:
+                ScanExpression(keyword.Value);
+                break;
             case UnaryExpression unary:
                 ScanExpression(unary.Operand);
                 break;
@@ -816,7 +825,8 @@ internal sealed class StreamingExpressionScanner
     /// </summary>
     internal static FoldedAggregate? TryRecognizeFoldedAggregate(FunctionCallExpression fc)
     {
-        if (!FunctionNames.IsFn(fc.Name))
+        // Arguments are read by position. Keyword bodies never stream (StreamedBodyShape).
+        if (!FunctionNames.IsFn(fc.Name) || KeywordArguments.HasKeyword(fc))
             return null;
         WatcherAggregation aggregation;
         switch (fc.Name.LocalName)
@@ -858,7 +868,8 @@ internal sealed class StreamingExpressionScanner
         }
         else if (argument is FunctionCallExpression { Arguments.Count: 1 } data
             && data.Name.LocalName == "data"
-            && FunctionNames.IsFn(data.Name))
+            && FunctionNames.IsFn(data.Name)
+            && !KeywordArguments.HasKeyword(data))
         {
             source = data.Arguments[0];
         }
@@ -921,7 +932,7 @@ internal sealed class StreamingExpressionScanner
                 };
                 if (!known) return false;
                 foreach (var arg in fc.Arguments)
-                    if (!IsAtomizingTail(arg)) return false;
+                    if (!IsAtomizingTail(KeywordArguments.Operand(arg))) return false;
                 return true;
             }
             default:
@@ -929,9 +940,11 @@ internal sealed class StreamingExpressionScanner
         }
     }
 
+    // The recognisers below read arguments by position, so a call with keyword arguments is
+    // none of them. Keyword bodies never stream (StreamedBodyShape).
     private static bool IsAggregationFunction(FunctionCallExpression fc)
     {
-        if (fc.Arguments.Count == 0) return false;
+        if (fc.Arguments.Count == 0 || KeywordArguments.HasKeyword(fc)) return false;
         return fc.Name.LocalName is "count" or "sum" or "max" or "min" or "avg" or "string-join"
             && FunctionNames.IsFn(fc.Name);
     }
@@ -977,7 +990,8 @@ internal sealed class StreamingExpressionScanner
     private static bool IsSnapshotFunction(FunctionCallExpression fc)
     {
         return fc.Name.LocalName is "snapshot" or "copy-of"
-            && fc.Arguments.Count >= 1;
+            && fc.Arguments.Count >= 1
+            && !KeywordArguments.HasKeyword(fc);
     }
 
     /// <summary>
@@ -1000,7 +1014,8 @@ internal sealed class StreamingExpressionScanner
     {
         return fc.Name.LocalName == "head"
             && fc.Arguments.Count == 1
-            && FunctionNames.IsFn(fc.Name);
+            && FunctionNames.IsFn(fc.Name)
+            && !KeywordArguments.HasKeyword(fc);
     }
 
     /// <summary>
@@ -1013,7 +1028,8 @@ internal sealed class StreamingExpressionScanner
     {
         return fc.Arguments.Count == 1
             && FunctionNames.IsFn(fc.Name)
-            && fc.Name.LocalName is "outermost" or "innermost";
+            && fc.Name.LocalName is "outermost" or "innermost"
+            && !KeywordArguments.HasKeyword(fc);
     }
 
     /// <summary>
@@ -1037,7 +1053,8 @@ internal sealed class StreamingExpressionScanner
     private static WrappedAggregation? TryExtractWrappedAggregation(XQueryExpression inner)
     {
         if (inner is not FunctionCallExpression fc) return null;
-        if (!FunctionNames.IsFn(fc.Name))
+        // Arguments are read by position. Keyword bodies never stream (StreamedBodyShape).
+        if (!FunctionNames.IsFn(fc.Name) || KeywordArguments.HasKeyword(fc))
             return null;
 
         switch (fc.Name.LocalName)
@@ -1168,7 +1185,7 @@ internal sealed class StreamingExpressionScanner
             case FunctionCallExpression fc when IsNumericTailFunction(fc):
             {
                 foreach (var a in fc.Arguments)
-                    if (!IsNodeNavigatingAttributeTail(a, ref attr)) return false;
+                    if (!IsNodeNavigatingAttributeTail(KeywordArguments.Operand(a), ref attr)) return false;
                 return true;
             }
             default:
@@ -1218,7 +1235,7 @@ internal sealed class StreamingExpressionScanner
                     return false;
                 foreach (var arg in fc.Arguments)
                 {
-                    if (!IsPerItemAtomicTail(arg)) return false;
+                    if (!IsPerItemAtomicTail(KeywordArguments.Operand(arg))) return false;
                 }
                 return true;
             case SimpleMapExpression sm:
@@ -1850,7 +1867,7 @@ internal sealed class StreamingExpressionScanner
                 if (!FunctionNames.IsFnOrXs(fc.Name))
                     return false;
                 foreach (var arg in fc.Arguments)
-                    if (!IsMotionlessAncestorExpression(arg)) return false;
+                    if (!IsMotionlessAncestorExpression(KeywordArguments.Operand(arg))) return false;
                 return true;
 
             default:
@@ -1977,6 +1994,11 @@ internal sealed class StreamingExpressionScanner
         bool windowPeeled = false;
         while (true)
         {
+            // A wrapper written with keyword arguments is not peeled: its arguments are not in
+            // parameter order. Keyword bodies never stream (StreamedBodyShape).
+            if (KeywordArguments.IsKeywordCall(select))
+                return;
+
             // Leading snapshot(<arg>) wrapper → peel to <arg>. Only the 1-arg wrapping
             // form; a zero-arg trailing snapshot step is handled inside TryBuildPathMatcher
             // and is not a select wrapper. NOTE: snapshot ONLY, not copy-of — fn:snapshot
@@ -2406,7 +2428,7 @@ internal sealed class StreamingExpressionScanner
         start = 1;
         length = null;
         removeIndex = null;
-        if (expr is not FunctionCallExpression fc) return false;
+        if (expr is not FunctionCallExpression fc || KeywordArguments.HasKeyword(fc)) return false; // by position; keyword bodies never stream (StreamedBodyShape)
         if (!FunctionNames.IsFn(fc.Name))
             return false;
 
@@ -2477,7 +2499,7 @@ internal sealed class StreamingExpressionScanner
         startExpr = null;
         lengthExpr = null;
         removeIndexExpr = null;
-        if (expr is not FunctionCallExpression fc) return false;
+        if (expr is not FunctionCallExpression fc || KeywordArguments.HasKeyword(fc)) return false; // by position; keyword bodies never stream (StreamedBodyShape)
         if (!FunctionNames.IsFn(fc.Name))
             return false;
 
@@ -2664,7 +2686,8 @@ internal sealed class StreamingExpressionScanner
         if (select is FunctionCallExpression dataCall
             && dataCall.Name.LocalName == "data"
             && dataCall.Arguments.Count == 1
-            && FunctionNames.IsFn(dataCall.Name))
+            && FunctionNames.IsFn(dataCall.Name)
+            && !KeywordArguments.HasKeyword(dataCall)) // by position; keyword bodies never stream (StreamedBodyShape)
         {
             select = dataCall.Arguments[0];
             atomize = true;
@@ -2680,7 +2703,8 @@ internal sealed class StreamingExpressionScanner
         if (select is FunctionCallExpression copyOfCall
             && copyOfCall.Arguments.Count == 1
             && FunctionNames.IsFn(copyOfCall.Name)
-            && copyOfCall.Name.LocalName is "copy-of" or "snapshot")
+            && copyOfCall.Name.LocalName is "copy-of" or "snapshot"
+            && !KeywordArguments.HasKeyword(copyOfCall))
         {
             select = copyOfCall.Arguments[0];
         }

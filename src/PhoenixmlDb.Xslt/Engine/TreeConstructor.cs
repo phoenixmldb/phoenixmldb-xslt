@@ -32,6 +32,48 @@ internal sealed class TreeConstructor
     {
         _store = store;
         _documentId = new DocumentId(documentId);
+        // The id of a document node over this tree, taken before any node of the tree: the ids of a
+        // tree are its document order, and the document node comes first. It was taken after the
+        // content, so a document node sorted after its children.
+        ReservedDocumentNodeId = store.NextId();
+    }
+
+    /// <summary>The id for a document node over this tree (<see cref="FinishDocument"/> or another builder's).</summary>
+    public NodeId ReservedDocumentNodeId { get; }
+
+    /// <summary>
+    /// Gives the element that is open the number of attributes it can have:
+    /// <paramref name="count"/> is read when its first child is added, when every attribute of the
+    /// element has been written (an attribute after a child is XTDE0410). That many ids are taken
+    /// then, before the child's, and <see cref="AddAttribute"/> uses them in order: the attributes come
+    /// before the children in document order. They took ids after the children.
+    /// </summary>
+    public void SetAttributeCountSource(Func<int> count)
+    {
+        if (_open.Count == 0)
+            throw new InvalidOperationException("SetAttributeCountSource requires an open element.");
+        _open.Peek().AttributeCount = count;
+    }
+
+    /// <summary>
+    /// Called before a node that will be appended as a child (<see cref="AppendNode"/>) is built
+    /// elsewhere (a copy): the open element's attribute ids are taken first, so they come before the
+    /// copy's ids. A copy built before its <see cref="AppendNode"/> took ids before the attributes did.
+    /// </summary>
+    public void BeforeChildBuiltElsewhere() => ReserveAttributeIds();
+
+    /// <summary>Takes the attribute ids of the open element (once), before its first child takes an id.</summary>
+    private void ReserveAttributeIds()
+    {
+        if (_open.Count == 0)
+            return;
+        var frame = _open.Peek();
+        if (frame.AttributeIdsReserved)
+            return;
+        frame.AttributeIdsReserved = true;
+        var count = frame.AttributeCount?.Invoke() ?? 0;
+        for (var i = 0; i < count; i++)
+            (frame.ReservedAttributeIds ??= new Queue<NodeId>()).Enqueue(_store.NextId());
     }
 
     public int Depth => _open.Count;
@@ -120,6 +162,7 @@ internal sealed class TreeConstructor
     {
         // Text preceding this child element belongs to the parent context and must be
         // materialized before the element node is interposed.
+        ReserveAttributeIds();
         FlushPendingText();
         var effectiveInScope = new Dictionary<string, NamespaceId>();
         if (inheritNamespaces)
@@ -170,6 +213,7 @@ internal sealed class TreeConstructor
             return;
         var value = sb.ToString();
         sb.Clear();
+        ReserveAttributeIds();
         var id = _store.NextId();
         var text = new XdmText
         {
@@ -194,7 +238,7 @@ internal sealed class TreeConstructor
             throw new InvalidOperationException("AddAttribute requires an open element.");
 
         var frame = _open.Peek();
-        var id = _store.NextId();
+        var id = frame.ReservedAttributeIds is { Count: > 0 } reserved ? reserved.Dequeue() : _store.NextId();
         var attr = new XdmAttribute
         {
             Id = id,
@@ -213,6 +257,9 @@ internal sealed class TreeConstructor
 
     public void AppendComment(string value)
     {
+        // The text written before the comment takes its id first: it comes first in document order.
+        ReserveAttributeIds();
+        FlushPendingText();
         var id = _store.NextId();
         var comment = new XdmComment
         {
@@ -227,6 +274,8 @@ internal sealed class TreeConstructor
 
     public void AppendProcessingInstruction(string target, string data)
     {
+        ReserveAttributeIds();
+        FlushPendingText();
         var id = _store.NextId();
         var pi = new XdmProcessingInstruction
         {
@@ -247,6 +296,7 @@ internal sealed class TreeConstructor
     /// </summary>
     public void AppendNode(NodeId existing)
     {
+        ReserveAttributeIds();
         var node = _store.GetNode(existing);
         if (node is not null)
             node.Parent = _open.Count > 0 ? _open.Peek().Id : (NodeId?)null;
@@ -348,7 +398,7 @@ internal sealed class TreeConstructor
     public XdmDocument FinishDocument()
     {
         FlushPendingText(); // trailing document-root text
-        var docNodeId = _store.NextId();
+        var docNodeId = ReservedDocumentNodeId;
         var doc = new XdmDocument
         {
             StringValueResolver = _store.StringValueResolver,
@@ -408,5 +458,10 @@ internal sealed class TreeConstructor
         public string? CopySourceBaseUri;
         // Adjacent-text coalescing buffer for this element's direct children (SP-B slice 4).
         public System.Text.StringBuilder? PendingText;
+        // The number of attributes the element can have, the ids taken for them before its first
+        // child, and whether they were taken.
+        public Func<int>? AttributeCount;
+        public Queue<NodeId>? ReservedAttributeIds;
+        public bool AttributeIdsReserved;
     }
 }

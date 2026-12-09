@@ -48,7 +48,7 @@ internal static class CompiledNameResolution
     internal static void Resolve(XsltStylesheet stylesheet)
     {
         ArgumentNullException.ThrowIfNull(stylesheet);
-        Walk(stylesheet, stylesheet, new HashSet<object>(ReferenceEqualityComparer.Instance), 0);
+        Walk(stylesheet, node => ResolveAt(node, stylesheet), new HashSet<object>(ReferenceEqualityComparer.Instance), 0);
     }
 
     /// <summary>
@@ -95,39 +95,78 @@ internal static class CompiledNameResolution
         t.Namespace is { } ns && (ns.StartsWith("PhoenixmlDb.Xslt.Ast", StringComparison.Ordinal)
             || ns.StartsWith("PhoenixmlDb.XQuery.Ast", StringComparison.Ordinal));
 
-    private static void Walk(object? o, XsltStylesheet stylesheet, HashSet<object> seen, int depth)
+    /// <summary>
+    /// Whether <paramref name="root"/> (a sequence constructor, an instruction, an expression)
+    /// holds a keyword argument (<c>name := value</c>) anywhere below it. True as well when the
+    /// walk stopped at its limit of levels before it saw the whole tree.
+    /// </summary>
+    internal static bool HoldsKeywordArgument(object root)
     {
-        if (o is null || o is string || o is Uri)
-            return;
-        var t = o.GetType();
-        if (t.IsValueType || depth > 2000 || !seen.Add(o))
-            return;
-        switch (o)
+        ArgumentNullException.ThrowIfNull(root);
+        var found = false;
+        var whole = Walk(root, node =>
+        {
+            found |= node is KeywordArgument;
+            return !found;
+        }, new HashSet<object>(ReferenceEqualityComparer.Instance), 0);
+        return found || !whole;
+    }
+
+    /// <summary>
+    /// What the walk does at a node of the tree. False: the walk does not go below that node.
+    /// </summary>
+    private delegate bool NodeVisit(object node);
+
+    private static bool ResolveAt(object node, XsltStylesheet stylesheet)
+    {
+        switch (node)
         {
             case StepExpression se:
                 ResolveStep(se, stylesheet);
-                break;
+                return true;
             case NameTest nt:
                 nt.ResolveNamespace(StylesheetParser.ResolveNamespaceUri);
-                return;
+                return false;
+            default:
+                return true;
         }
+    }
+
+    /// <summary>
+    /// Walks the tree below <paramref name="o"/>. False when a branch was cut at the limit of levels.
+    /// </summary>
+    private static bool Walk(object? o, NodeVisit visit, HashSet<object> seen, int level)
+    {
+        if (o is null || o is string || o is Uri)
+            return true;
+        var t = o.GetType();
+        if (t.IsValueType)
+            return true;
+        if (level > 2000)
+            return false;
+        if (!seen.Add(o))
+            return true;
+        if (!visit(o))
+            return true;
+        var whole = true;
         if (o is IDictionary dict)
         {
             foreach (DictionaryEntry e in dict)
-                Walk(e.Value, stylesheet, seen, depth + 1);
-            return;
+                whole &= Walk(e.Value, visit, seen, level + 1);
+            return whole;
         }
         var info = s_types.GetOrAdd(t, Describe);
         if (o is IEnumerable seq && !info.IsTree)
         {
             foreach (var item in seq)
-                Walk(item, stylesheet, seen, depth + 1);
-            return;
+                whole &= Walk(item, visit, seen, level + 1);
+            return whole;
         }
         if (!info.IsTree)
-            return;
+            return true;
         foreach (var f in info.Fields)
-            Walk(f.GetValue(o), stylesheet, seen, depth + 1);
+            whole &= Walk(f.GetValue(o), visit, seen, level + 1);
+        return whole;
     }
 
     private static TypeWalk Describe(Type t)

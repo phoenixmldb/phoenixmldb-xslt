@@ -89,6 +89,16 @@ public sealed class XsltTransformer
     // was created from. Shared, read only, with every other transformer of that stylesheet.
     private CompiledStylesheet? _compiled;
     private XsltStylesheet? Stylesheet => _compiled?.Stylesheet;
+
+    // The schema provider this transformer made itself, and the resource policy (as an object) of
+    // the last stylesheet loaded with it. A load under another policy starts from a new one, as a
+    // new transformer would: what the provider holds was read under the earlier policy.
+    private PhoenixmlDb.XQuery.XsdSchemaProvider? _defaultProvider;
+    private bool _defaultProviderUsed;
+    private PhoenixmlDb.XQuery.Security.ResourcePolicy? _defaultProviderPolicy;
+    // The provider a compiled stylesheet made itself, which every transformer of it shares, while
+    // this transformer still uses it. A load starts a provider of this transformer's own instead.
+    private PhoenixmlDb.XQuery.ISchemaProvider? _sharedDefaultProvider;
     private readonly Dictionary<string, object?> _typedParameters = new();
     /// <summary>
     /// Global parameters supplied by QNAME rather than by local name. Separate from
@@ -122,7 +132,7 @@ public sealed class XsltTransformer
         // Here, not as the property's initializer: a transformer from a compiled stylesheet takes
         // the stylesheet's provider, and would make (and compile the XML namespace's schema for)
         // a default one first.
-        SchemaProvider = CreateDefaultSchemaProvider();
+        SchemaProvider = _defaultProvider = CreateDefaultSchemaProvider();
     }
 
     /// <summary>A transformer for a compiled stylesheet, with the settings it was compiled with.</summary>
@@ -137,6 +147,8 @@ public sealed class XsltTransformer
         XQueryModules = options.XQueryModules;
         RegexMatchTimeout = options.RegexMatchTimeout;
         SchemaProvider = compiled.SchemaProvider;
+        // A provider the host passed in the compile options is the host's, and is used as it is.
+        _sharedDefaultProvider = options.SchemaProvider is null ? compiled.SchemaProvider : null;
         ApplyStaticParameters(options.StaticParameters);
     }
 
@@ -260,6 +272,8 @@ public sealed class XsltTransformer
     private PhoenixmlDb.Core.Xml.IXmlResourceResolver? _xIncludeResolver;
     private string? _sourceSelect;
     private string? _initialModeSelect;
+    // fn:transform's initial-match-selection as items (XsltTransformFunction passes them the same way).
+    private object? _initialModeSelectValue;
     private readonly Dictionary<string, List<string>> _collections = new();
 
     /// <summary>
@@ -395,6 +409,8 @@ public sealed class XsltTransformer
     /// <summary>
     /// Longest a single regular-expression operation may run before it is abandoned; see
     /// <see cref="XsltTransformOptions.RegexMatchTimeout"/>. Default: <c>null</c> (no engine timeout).
+    /// Also bounds schema pattern facets: see
+    /// <see cref="PhoenixmlDb.XQuery.XsdSchemaProvider.PatternMatchTimeout"/>.
     /// </summary>
     public TimeSpan? RegexMatchTimeout { get; set; }
 
@@ -571,6 +587,19 @@ public sealed class XsltTransformer
         PackageVersionResolution packageVersionResolution = PackageVersionResolution.Highest)
     {
         ArgumentNullException.ThrowIfNull(stylesheetXml);
+        // The provider this transformer made is kept while the policy is the same object; under
+        // another policy the load starts from a new one. A provider the host set is the host's.
+        // The fields change only when the load succeeds: a failed load keeps the stylesheet and
+        // the provider it had.
+        var schemaProvider = SchemaProvider;
+        PhoenixmlDb.XQuery.XsdSchemaProvider? freshProvider = null;
+        // A transformer of a compiled stylesheet holds the provider the stylesheet made, which its
+        // other transformers read: the load starts one of its own, as a new transformer has.
+        if (_sharedDefaultProvider is not null && ReferenceEquals(schemaProvider, _sharedDefaultProvider))
+            schemaProvider = freshProvider = CreateDefaultSchemaProvider();
+        if (_defaultProvider is not null && ReferenceEquals(schemaProvider, _defaultProvider)
+            && _defaultProviderUsed && !ReferenceEquals(_defaultProviderPolicy, ResourcePolicy))
+            schemaProvider = freshProvider = CreateDefaultSchemaProvider();
         var options = new XsltCompileOptions
         {
             AllowDtdProcessing = AllowDtdProcessing,
@@ -582,12 +611,22 @@ public sealed class XsltTransformer
             HostFunctions = HostFunctions,
             StaticParameters = staticParams,
             PackageVersionResolution = packageVersionResolution,
-            SchemaProvider = SchemaProvider,
+            SchemaProvider = schemaProvider,
         };
         // This transformer's own provider, which may be null (no schema features), and the
         // caller's dictionaries as they are.
-        _compiled = await CompiledStylesheet.CompileCoreAsync(stylesheetXml, baseUri, options, SchemaProvider,
+        _compiled = await CompiledStylesheet.CompileCoreAsync(stylesheetXml, baseUri, options, schemaProvider,
             staticParams, packageCatalog, sharedByTransformers: false, CancellationToken.None).ConfigureAwait(false);
+        if (freshProvider is not null)
+        {
+            SchemaProvider = _defaultProvider = freshProvider;
+            _sharedDefaultProvider = null;
+        }
+        if (_defaultProvider is not null && ReferenceEquals(SchemaProvider, _defaultProvider))
+        {
+            _defaultProviderUsed = true;
+            _defaultProviderPolicy = ResourcePolicy;
+        }
         ApplyStaticParameters(staticParams);
     }
 
@@ -627,6 +666,9 @@ public sealed class XsltTransformer
             return v == "true";
         if (long.TryParse(v, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var l))
             return l;
+        // An integer past the range of long is an xs:integer too: it became an xs:double.
+        if (System.Numerics.BigInteger.TryParse(v, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var big))
+            return big;
         if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d))
             return d;
         return new Xdm.XsUntypedAtomic(value);
@@ -1138,6 +1180,13 @@ public sealed class XsltTransformer
     }
 
     /// <summary>
+    /// fn:transform's <c>initial-match-selection</c>: the items templates are applied to, as values
+    /// (they may be nodes of the caller's store, or atomic values). Takes precedence over
+    /// <see cref="SetInitialModeSelect"/>.
+    /// </summary>
+    internal void SetInitialModeSelectValue(object? items) => _initialModeSelectValue = items;
+
+    /// <summary>
     /// Registers a named collection of document file paths, making them available to the
     /// XPath <c>fn:collection()</c> function during transformation.
     /// </summary>
@@ -1318,7 +1367,9 @@ public sealed class XsltTransformer
     public async Task<object?> TransformToValueAsync(string? inputXml, CancellationToken ct = default)
     {
         var value = await TransformToValueOrMarkupAsync(inputXml, ct).ConfigureAwait(false);
-        return value is XsltTransformEngine.SerializedMarkup markup ? markup.Text : value;
+        // A node of the run comes back wrapped; the caller gets it as a node of a store of its own.
+        return value is XsltTransformEngine.SerializedMarkup markup ? markup.Text
+            : XsltTransformProvider.ReanchorCrossStoreResult(value, outerBuilder: null);
     }
 
     /// <summary>
@@ -1365,6 +1416,37 @@ public sealed class XsltTransformer
         // had only the typed tier, which is why the stylesheet-side path handled constructed
         // nodes and the query-side path did not.
         return !string.IsNullOrEmpty(serialized) ? new XsltTransformEngine.SerializedMarkup(serialized) : null;
+    }
+
+    /// <summary>
+    /// The value of the transformation by the engine's raw route, as the stylesheet side of
+    /// fn:transform reads it: the items as the stylesheet returned them, nodes wrapped for the
+    /// caller's store (a node of a tree the run was given is the caller's own node), or the
+    /// serialized result tree as <see cref="XsltTransformEngine.SerializedMarkup"/>. The value route
+    /// above returns the typed items only for the JSON and adaptive output methods, so a node the
+    /// stylesheet returned reached the caller as markup, parsed again.
+    /// </summary>
+    internal async Task<object?> TransformRawValueAsync(string? inputXml, CancellationToken ct = default)
+    {
+        if (_compiled == null)
+            throw new InvalidOperationException("No stylesheet loaded. Call LoadStylesheetAsync first.");
+
+        // The box takes a typed initial-function result, as on the sequence route below.
+        var rawBox = new RawResultBox();
+        var options = BuildTransformOptions(hasSource: inputXml != null, rawBox: rawBox, ct: ct);
+        var engine = new XsltTransformEngine(_compiled.Stylesheet, _compiled.TemplateIndex, SchemaProvider);
+        object? raw;
+        try
+        {
+            raw = await engine.TransformRawAsync(inputXml ?? "<empty/>", options).ConfigureAwait(false);
+        }
+        finally
+        {
+            LastTransformStreamed = engine.StreamedPrincipalInput;
+        }
+        SecondaryResultDocuments = engine.SecondaryResultDocuments;
+        PrincipalResultTree = engine.PrincipalResultTree;
+        return rawBox.Value ?? raw;
     }
 
     /// <summary>
@@ -1495,7 +1577,9 @@ public sealed class XsltTransformer
 
         // Prefer the explicit RawResult box (initial-function path) when set; otherwise
         // use TransformRawAsync's return value (template / mode / default paths).
-        var typedResult = rawBox.Value ?? raw;
+        // The run's nodes come back wrapped (they leave its store); the caller gets them as nodes of
+        // the result store, never the wrapper.
+        var typedResult = XsltTransformProvider.ReanchorCrossStoreResult(rawBox.Value ?? raw, resultStore);
 
         // Initial-template / initial-mode / default paths whose templates use plain LRE
         // (no <xsl:document> wrapper, no xsl:output method=adaptive/json) come back as a
@@ -1667,6 +1751,7 @@ public sealed class XsltTransformer
             HasSourceDocument = hasSource,
             SourceSelect = _sourceSelect,
             InitialModeSelect = _initialModeSelect,
+            InitialModeSelectValue = _initialModeSelectValue,
             Collections = _collections.Count > 0 ? _collections : null,
             TraceListener = TraceListener,
             MessageListener = MessageListener,
@@ -1950,9 +2035,9 @@ public sealed class XsltTransformer
     private bool IsInitialModeStreamable()
     {
         if (_compiled == null) return false;
-        var key = _initialMode != null
-            ? ResolveQName(_initialMode, _initialModeNamespace)
-            : new QName(NamespaceId.None, "");
+        // With no mode set, the stylesheet's default mode: the unnamed mode was taken.
+        var key = Engine.XsltTransformEngine.EffectiveInitialMode(_compiled.Stylesheet,
+            _initialMode != null ? ResolveQName(_initialMode, _initialModeNamespace) : null);
         return _compiled.Stylesheet.Modes.TryGetValue(key, out var mode) && mode.Streamable
             // Same fallback as the engine's string overload (xslt#298): a rule that reads outside
             // its matched element is evaluated against a tree, not streamed.

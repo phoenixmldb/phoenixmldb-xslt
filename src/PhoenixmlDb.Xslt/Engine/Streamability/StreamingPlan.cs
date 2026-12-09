@@ -233,6 +233,8 @@ public static class StreamingPlanner
     {
         switch (expr)
         {
+            case KeywordArgument keyword:
+                return ExpressionUsesContextSnapshot(keyword.Value);
             case FunctionCallExpression fc when IsSnapshotOrCopyOf(fc):
                 return fc.Arguments.Count > 0 && TouchesMatchedSubtree(fc.Arguments[0]);
 
@@ -273,6 +275,8 @@ public static class StreamingPlanner
     {
         switch (expr)
         {
+            case KeywordArgument keyword:
+                return TouchesMatchedSubtree(keyword.Value);
             case ContextItemExpression:
                 return true;
 
@@ -329,6 +333,8 @@ public static class StreamingPlanner
     {
         switch (expr)
         {
+            case KeywordArgument keyword:
+                return ExpressionNavigatesChildOrDescendant(keyword.Value);
             case ContextItemExpression:
                 return true;
 

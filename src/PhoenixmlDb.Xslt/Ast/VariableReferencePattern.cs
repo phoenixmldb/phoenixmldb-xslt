@@ -74,7 +74,7 @@ public sealed class VariableReferencePattern : XsltPattern
         {
             // '//' separator: any ancestor-or-self can be in variable value
             // Check self first (for $var//descendant-or-self::*)
-            var ancestor = xdmNode.Parent is { } pid && pid != NodeId.None ? context.NodeResolver(pid) : null;
+            var ancestor = xdmNode.Parent is { } pid && pid != NodeId.None ? context.NodeOf(xdmNode, pid) : null;
             while (ancestor != null)
             {
                 if (IsMemberOf(ancestor, variableValue))
@@ -82,14 +82,14 @@ public sealed class VariableReferencePattern : XsltPattern
                     if (Continuation.Matches(node, context))
                         return true;
                 }
-                ancestor = ancestor is XdmNode anc && anc.Parent is { } ancPid && ancPid != NodeId.None
-                    ? context.NodeResolver(ancPid) : null;
+                ancestor = ancestor.Parent is { } ancPid && ancPid != NodeId.None
+                    ? context.NodeOf(ancestor, ancPid) : null;
             }
         }
         else
         {
             // '/' separator: parent must be in variable value
-            var parent = xdmNode.Parent is { } ppid && ppid != NodeId.None ? context.NodeResolver(ppid) : null;
+            var parent = xdmNode.Parent is { } ppid && ppid != NodeId.None ? context.NodeOf(xdmNode, ppid) : null;
             if (parent != null && IsMemberOf(parent, variableValue))
             {
                 if (Continuation.Matches(node, context))

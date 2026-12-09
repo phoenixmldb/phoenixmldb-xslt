@@ -108,12 +108,14 @@ public sealed partial class StylesheetParser
                     GetSourceLocation(child));
         }
 
-        return new XsltCallTemplate
+        var callTemplate = new XsltCallTemplate
         {
             Location = location,
             Name = name,
             WithParams = withParams
         };
+        _calledTemplates.Add(callTemplate);
+        return callTemplate;
     }
 
 

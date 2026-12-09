@@ -197,6 +197,9 @@ internal static class StreamedScopeEscapeDetector
                 foreach (var arg in fc.Arguments)
                     AddFromExpression(arg, found);
                 break;
+            case KeywordArgument keyword:
+                AddFromExpression(keyword.Value, found);
+                break;
             case BinaryExpression b:
                 AddFromExpression(b.Left, found);
                 AddFromExpression(b.Right, found);
@@ -491,18 +494,36 @@ internal static class StreamedScopeEscapeDetector
             else if (InspectingFunctions.Contains(expr.Name.LocalName))
             {
                 foreach (var argument in expr.Arguments)
-                    if (IsRootOfContext(argument))
-                        _inspectedRoots.Add(argument);
+                    if (IsRootOfContext(KeywordArguments.Operand(argument)))
+                        _inspectedRoots.Add(KeywordArguments.Operand(argument));
             }
             // An argument that the function absorbs (§19.8.9: string(..), data(ancestor::x)).
             if (AbsorbedArguments(expr) is { } usages)
             {
-                for (var i = 0; i < expr.Arguments.Count && i < usages.Length; i++)
-                    if (usages[i] == 'A' && IsClimbing(expr.Arguments[i]))
+                if (KeywordArguments.HasKeyword(expr))
+                {
+                    // Arguments written as name := value are not in parameter order: when a
+                    // parameter absorbs, any argument that climbs escapes. Keyword bodies never
+                    // stream (StreamedBodyShape).
+                    if (usages.Contains('A', StringComparison.Ordinal))
                     {
-                        Escape(expr.Arguments[i]);
-                        break;
+                        foreach (var argument in expr.Arguments)
+                            if (IsClimbing(KeywordArguments.Operand(argument)))
+                            {
+                                Escape(KeywordArguments.Operand(argument));
+                                break;
+                            }
                     }
+                }
+                else
+                {
+                    for (var i = 0; i < expr.Arguments.Count && i < usages.Length; i++)
+                        if (usages[i] == 'A' && IsClimbing(expr.Arguments[i]))
+                        {
+                            Escape(expr.Arguments[i]);
+                            break;
+                        }
+                }
             }
             return base.VisitFunctionCallExpression(expr);
         }

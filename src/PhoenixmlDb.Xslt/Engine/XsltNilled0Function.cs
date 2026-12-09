@@ -36,7 +36,7 @@ internal sealed class XsltNilled0Function : PhoenixmlDb.XQuery.Ast.XQueryFunctio
         var node = context.ContextItem ?? _context.ContextItem;
         if (node is XdmElement element)
             return ValueTask.FromResult<object?>(PhoenixmlDb.XQuery.Execution.TypeCastHelper.IsNilled(element,
-                XsltNilledFunction.NodesOf(_context, context)));
+                XsltNilledFunction.NodesOf(_context, context, element)));
         return ValueTask.FromResult<object?>(null);
     }
 }

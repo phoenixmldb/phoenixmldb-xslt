@@ -37,7 +37,7 @@ public sealed partial class StylesheetParser
                 MaxCharactersFromEntities = 1_000_000,
             };
             if (settings.DtdProcessing == System.Xml.DtdProcessing.Parse)
-                settings.XmlResolver = EntityResolver();
+                settings.XmlResolver = EntityResolver(baseUri);
             using var reader = System.Xml.XmlReader.Create(new System.IO.StringReader(xml), settings, baseUri.AbsoluteUri);
             doc = XDocument.Load(reader, LoadOptions.SetLineInfo | LoadOptions.SetBaseUri | LoadOptions.PreserveWhitespace);
         }
@@ -75,6 +75,7 @@ public sealed partial class StylesheetParser
             stylesheet.HostFunctions.AddRange(HostFunctions);
         ValidatePatternFunctionReferences(stylesheet);
         ValidateCallsToInaccessibleFunctions(stylesheet);
+        ValidateCalledTemplatesAreDeclared(stylesheet);
         ValidateStreamableTemplates(stylesheet);
         stylesheet.UsesDisableOutputEscaping = _usesDisableOutputEscaping;
         return stylesheet;
@@ -104,6 +105,7 @@ public sealed partial class StylesheetParser
             stylesheet.HostFunctions.AddRange(HostFunctions);
         ValidatePatternFunctionReferences(stylesheet);
         ValidateCallsToInaccessibleFunctions(stylesheet);
+        ValidateCalledTemplatesAreDeclared(stylesheet);
         ValidateStreamableTemplates(stylesheet);
         stylesheet.UsesDisableOutputEscaping = _usesDisableOutputEscaping;
         return stylesheet;
@@ -207,7 +209,7 @@ public sealed partial class StylesheetParser
             MaxCharactersFromEntities = 1_000_000,
         };
         if (settings.DtdProcessing == System.Xml.DtdProcessing.Parse)
-            settings.XmlResolver = EntityResolver();
+            settings.XmlResolver = EntityResolver(moduleUri);
         using var reader = moduleUri != null
             ? System.Xml.XmlReader.Create(new System.IO.StringReader(xml), settings, moduleUri.AbsoluteUri)
             : System.Xml.XmlReader.Create(new System.IO.StringReader(xml), settings);
@@ -427,7 +429,7 @@ public sealed partial class StylesheetParser
                 MaxCharactersFromEntities = 1_000_000,
             };
             if (importSettings.DtdProcessing == System.Xml.DtdProcessing.Parse)
-                importSettings.XmlResolver = EntityResolver();
+                importSettings.XmlResolver = EntityResolver(_baseUri);
             using var importReader = System.Xml.XmlReader.Create(new System.IO.StringReader(xml), importSettings, _baseUri.AbsoluteUri);
             var doc = XDocument.Load(importReader, LoadOptions.SetLineInfo | LoadOptions.SetBaseUri | LoadOptions.PreserveWhitespace);
             // For embedded stylesheets, find the element with matching id (§3.11.2)

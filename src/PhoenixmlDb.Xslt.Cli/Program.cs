@@ -75,6 +75,24 @@ if (options.InvalidValidation is { } invalidValidation)
     return 1;
 }
 
+// --xinclude-root: the folders whose files XInclude may read, as full paths. Each must exist.
+var xIncludeRoots = new List<string>();
+if (options.XIncludeRootMissing)
+{
+    await Console.Error.WriteLineAsync("Error: --xinclude-root takes a folder").ConfigureAwait(true);
+    return 1;
+}
+foreach (var root in options.XIncludeRoots)
+{
+    var fullRoot = string.IsNullOrWhiteSpace(root) ? null : Path.GetFullPath(root);
+    if (fullRoot is null || !Directory.Exists(fullRoot))
+    {
+        await Console.Error.WriteLineAsync($"Error: --xinclude-root: folder not found: '{root}'").ConfigureAwait(true);
+        return 1;
+    }
+    xIncludeRoots.Add(fullRoot);
+}
+
 if (options.ShowHelp || options.Stylesheet == null)
 {
     PrintUsage();
@@ -325,6 +343,10 @@ try
 
             transformer.SetSourceDocumentUri(new Uri(sourcePath));
         }
+
+        // XInclude in the source, after its URI is set: only with --xinclude-root, and only below those folders.
+        if (xIncludeRoots.Count > 0)
+            transformer.EnableXInclude(resolver: new PhoenixmlDb.Core.Xml.LocalFileResourceResolver { AllowedRoots = xIncludeRoots });
 
         // Auto-stream when the stylesheet declares a streamable mode and the source is a
         // local file — the engine already supports streaming for these inputs, so the
@@ -741,6 +763,9 @@ static void PrintUsage()
                              with lax). Also
                              --val:strict and --val:lax. Default: the source is
                              untyped.
+          --xinclude-root <dir>
+                             Turn on XInclude; read local included files only
+                             below <dir>. Repeatable.
           -v, --verbose      Show detailed error information
           -h, --help         Show this help message
           --version          Show version information
@@ -798,6 +823,10 @@ file sealed class CliOptions
     public PhoenixmlDb.Xslt.Ast.ValidationMode? SourceValidation { get; init; }
     /// <summary>The value given to <c>--validation</c> when it is neither strict nor lax.</summary>
     public string? InvalidValidation { get; init; }
+    /// <summary><c>--xinclude-root</c>, repeatable: the folders whose files XInclude may read. Empty: XInclude is off.</summary>
+    public List<string> XIncludeRoots { get; init; } = [];
+    /// <summary>True if <c>--xinclude-root</c> was the last argument, with no folder.</summary>
+    public bool XIncludeRootMissing { get; init; }
     public string? UnknownArgument { get; init; }
     public bool ShowHelp { get; init; }
     public bool ShowVersion { get; init; }
@@ -837,6 +866,8 @@ file sealed class CliOptions
         var expectingMode = false;
         var expectingValidation = false;
         var expectingGlobalContextItem = false;
+        var expectingXIncludeRoot = false;
+        var xIncludeRoots = new List<string>();
         string? globalContextItem = null;
         PhoenixmlDb.Xslt.Ast.ValidationMode? sourceValidation = null;
         string? invalidValidation = null;
@@ -849,6 +880,7 @@ file sealed class CliOptions
             if (expectingTemplate) { initialTemplate = arg; expectingTemplate = false; continue; }
             if (expectingMode) { initialMode = arg; expectingMode = false; continue; }
             if (expectingGlobalContextItem) { globalContextItem = arg; expectingGlobalContextItem = false; continue; }
+            if (expectingXIncludeRoot) { xIncludeRoots.Add(arg); expectingXIncludeRoot = false; continue; }
             if (expectingValidation)
             {
                 sourceValidation = ValidationMode(arg);
@@ -921,6 +953,9 @@ file sealed class CliOptions
                 case "--validation":
                     expectingValidation = true;
                     break;
+                case "--xinclude-root":
+                    expectingXIncludeRoot = true;
+                    break;
                 // Saxon's style: -val:strict, -val:lax.
                 case "--val:strict" or "--val:lax" or "-val:strict" or "-val:lax":
                     sourceValidation = ValidationMode(arg[(arg.IndexOf(':', StringComparison.Ordinal) + 1)..]);
@@ -976,6 +1011,8 @@ file sealed class CliOptions
             GlobalContextItem = globalContextItem,
             SourceValidation = sourceValidation,
             InvalidValidation = expectingValidation ? "" : invalidValidation,
+            XIncludeRoots = xIncludeRoots,
+            XIncludeRootMissing = expectingXIncludeRoot,
             UnknownArgument = unknownArgument,
             ShowHelp = showHelp,
             ShowVersion = showVersion,

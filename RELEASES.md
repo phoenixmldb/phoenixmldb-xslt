@@ -1,5 +1,135 @@
 # Release History
 
+## 3.3.0 — 2026-12-09
+
+Compile a stylesheet once and run it on many threads; functions from the host; nodes from other
+stores are read in the store that holds them; typed bindings follow the function conversion rules.
+Requires PhoenixmlDb.XQuery 3.3.0 and PhoenixmlDb.Core 2.8.1. Ships `net11.0` next to `net8.0` and
+`net10.0`. W3C XSLT 3.0: 37 failing of 11,522 applicable cases (3.2.0: 57 failing of 11,518).
+
+The changes to XPath functions, XQuery Update and serialization that come from
+PhoenixmlDb.XQuery 3.3.0 apply here too: see its release notes.
+
+Upgrade PhoenixmlDb.Core, PhoenixmlDb.XQuery and PhoenixmlDb.Xslt together.
+
+### Breaking — read this when you upgrade
+
+- **Typed bindings follow the function conversion rules** (#577, #579). The `select` value of a
+  variable or parameter with an `as` type, global or local, and of `xsl:with-param` and
+  `xsl:iterate` parameters, is converted as XSLT 3.0 §9.3 says: only untyped values and untyped
+  nodes are cast, numbers are promoted, and `xs:anyURI` becomes `xs:string`. Any other mismatch
+  is XTTE0570 (XTTE0590 for a parameter). `as="xs:integer" select="'12'"` gave 12; it is now
+  XTTE0570. A value for a type derived from `xs:string` (`xs:token`, `xs:NCName`, ...) must be of
+  that type; an untyped value is still cast. A global `select` value is checked against its type
+  (#570).
+- **`as="xs:dateTimeStamp"` is that type** (#583). It took any value. An `xs:dateTime` is now
+  XTTE0570; `fn:current-dateTime()` gives an `xs:dateTimeStamp`. A value that the declared type's
+  cast rejects is the binding's type error (XTTE0570 or XTTE0590), not FORG0001, and `xsl:iterate`
+  initial values are checked.
+- **Type names in `as` take the `xs` prefix's binding** (#609), and **`xsl:catch` matches an error
+  by namespace, not by prefix** (#608).
+- **Names in `as` types are tested by namespace** (this release). An unprefixed element name takes
+  `xpath-default-namespace`; `document-node(element(...))`, element, attribute and document names
+  in the `as` of variables and templates test the namespace.
+- **The limit on calls of templates and functions that are open at one time is an option** (#641):
+  `XsltTransformOptions.MaxRecursionDepth` and `XsltTransformer.MaxRecursionDepth`, default 2,500
+  (was a fixed 1,200). The XTDE0000 message names the option.
+- **`XsltTransformEngine.TransformAsync(XdmNode)` runs in the source node's store** (#665). A node
+  of a store other than the engine's is refused.
+- **Error codes from `xsl:message terminate="yes"` and `xsl:assert`** (#664):
+  `XsltException.ErrorCode` is `phx:LOCAL` or `Q{uri}local`; `fn:error` keeps its namespace;
+  `xsl:try` catches the engine's `phx:` codes.
+- **The order between trees** (#542, this release): parsed documents precede constructed trees,
+  and trees built in one transformation keep the order in which they were built.
+- **An `xsl:call-template` of a template name that the stylesheet does not declare is XTSE0650 at
+  compile time** (part of #680, which stays open for XPST0008). It was an error only when the
+  call ran.
+- **`fn:transform` from a query** (this release): `initial-match-selection` is accepted only for an
+  apply-templates invocation; `source-node` is the start node; supplied stylesheet parameters are
+  converted to their declared types; a result node comes back as a node of the caller's store.
+
+### Added
+
+- **`CompiledStylesheet`** (#610): `CompileAsync`, `Compile`, `BaseUri` and `CreateTransformer`,
+  with `XsltCompileOptions`. Compile once and transform on many threads.
+- **Host functions** (#678): `XsltHostFunction`, `XsltCompileOptions.HostFunctions` and
+  `XsltTransformer.HostFunctions`.
+- **`phx:indent-style="saxon-he-10"`** (#499): indented xml and xhtml laid out as Saxon-HE 10.9
+  does.
+- **`fn:transform` from a query** (this release): `initial-match-selection`, `post-process` and
+  `package-name`. A `package-name` location is read only as a `file:` location; a relative one is
+  resolved against the base URI.
+- **The `xslt` tool**: `--xinclude-root <directory>` turns XInclude on and reads local files only
+  below the given folders (this release); `--timing` says what the transformation did (#653).
+- **Streaming**: a separate global context item for a streamed source, and XTDE3086 for
+  `use="required"` (#573); `phx:XTSE9430` and `phx:XTDE9430` with the streaming fallback
+  warning (#582, which stays open).
+
+### Changed
+
+- **A node is read in the store that holds it** (#592, #604, this release). A temporary tree has
+  a store of its own (#516).
+- **A streamed result is indented and uses the empty-element form when the output says so**
+  (#575, #611).
+- **XInclude with no resource policy reads only inside the source document's folder** (from
+  Core 2.8.0, #679, #681).
+- **Requests for `xsl:source-document` and for entities name the stylesheet module as the caller**
+  (this release).
+- **Schema providers** (this release): a reused transformer starts a new schema provider under a
+  new resource policy; a transformer that loads a stylesheet after `CreateTransformer` has a
+  provider of its own; the override type check reads union schemas as the resource policy allows.
+- **xhtml output**: with `html-version` 5, empty elements are written as `<br/>`, and prefixes are
+  normalized (#643). The built-in copy rules declare a namespace once and write an empty element
+  as `<e/>` (#624).
+- **Text output**: CR, NEL and LINE SEPARATOR in text, and C1 controls, are written as character
+  references (#638); CDATA sections for every text of a `cdata-section-elements` element, also
+  for the built-in copy rules and in streaming (#623, #625).
+- **Performance**: XPath plans are kept across the transformations of a compiled stylesheet
+  (#591); faster apply-templates over children and sequence variables (#584, #586–#588, #644,
+  #646).
+
+### Fixed
+
+- `document()` raises `fn:doc`'s errors: FODC0002 for a document it cannot read (#637).
+- Documents from outside are read with the principal source's reader settings (#627).
+- Namespace nodes in an element's content are checked against the element (#628); an attribute
+  whose prefix the element bound to another namespace gets a new prefix (#593).
+- A stylesheet function returns its items in the order of its body (#645).
+- `base-uri()` of `fn:copy-of` and `fn:snapshot` results (#659).
+- Streaming: `root()` and document-URI reads stream (#582, #655, #656, #663); an attribute of a
+  literal result element that reads the input streams in the rule for the document node (#662);
+  a streamed copy declares no namespace that the output has in scope (#660); streamed nodes have
+  the URI of the input (#654); a streamed grouping frees its members (#620); `position()` counts
+  text, comments and processing instructions (#589); built-in functions are found by expanded
+  name (#605).
+- `xsl:number value` converts an untyped value, an `xs:float` and a derived integer (#581).
+- `function-available()` in a static expression sees the XSLT static functions (#580); a static
+  variable keeps its compile-time value (#571).
+- `xsl:iterate` gives its body a scope per iteration, and `xsl:break` and `xsl:next-iteration`
+  pass through `xsl:try` (#564); the built-in rule applies templates to an array's members (#563).
+- A function without a `visibility` attribute cannot be the initial function (XTDE0041) (#565).
+- Function coercion converts each argument to the required type (#566); arguments of dynamic calls
+  of stylesheet functions are converted as for static calls (this release).
+- `current-output-uri()` without `-o` (#561); a `result-document` `href` is escaped before the
+  output URI is resolved (#562).
+- The `xslt` tool creates the `-o` file when the first output arrives, and moves its output files
+  into place only when the whole run succeeds (#574, #578).
+- The typed-mode pattern provisions apply when the stylesheet is compiled; keyword-argument calls
+  are read as written in the streaming analysis (this release).
+- `fn:transform` results: the raw-result wrapper, the result parse under the calling query's
+  resource policy and cancellation (this release).
+- XSLT's resolver says which collections exist (#418).
+
+### Known issues
+
+- A variable reference that the stylesheet does not declare is XPST0008 only when the reference is
+  evaluated, not at compile time (part of #680).
+- An error that a node "belongs to a temporary tree that was freed" can stop some transformations,
+  and whether it occurs can vary between runs.
+- An `xsl:use-package` entry with only a location is not found by the version the package
+  declares.
+- `fn:transform` with the delivery format `document` can return a string.
+
 ## 3.2.0 — 2026-11-18
 
 Requires PhoenixmlDb.XQuery 3.2.0 and PhoenixmlDb.Core 2.6.1. Streamability errors by default, the

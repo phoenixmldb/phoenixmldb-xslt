@@ -58,7 +58,7 @@ public sealed class IdPattern : XsltPattern
         if (DescendantSeparator)
         {
             // '//' separator: any ancestor can be in id() result
-            var ancestor = xdmNode.Parent is { } pid && pid != NodeId.None ? context.NodeResolver(pid) : null;
+            var ancestor = xdmNode.Parent is { } pid && pid != NodeId.None ? context.NodeOf(xdmNode, pid) : null;
             while (ancestor != null)
             {
                 if (context.IdPatternEvaluator(ValueExpression, ancestor))
@@ -67,7 +67,7 @@ public sealed class IdPattern : XsltPattern
                         return true;
                 }
                 ancestor = ancestor is XdmNode anc && anc.Parent is { } ancPid && ancPid != NodeId.None
-                    ? context.NodeResolver(ancPid) : null;
+                    ? context.NodeOf(anc, ancPid) : null;
             }
         }
         else
@@ -79,7 +79,7 @@ public sealed class IdPattern : XsltPattern
             XdmNode? ancestor = xdmNode;
             for (int d = 0; d < depth && ancestor != null; d++)
             {
-                ancestor = ancestor.Parent is { } pid && pid != NodeId.None ? context.NodeResolver(pid) as XdmNode : null;
+                ancestor = ancestor.Parent is { } pid && pid != NodeId.None ? context.NodeOf(ancestor, pid) : null;
             }
             if (ancestor != null && context.IdPatternEvaluator(ValueExpression, ancestor))
             {

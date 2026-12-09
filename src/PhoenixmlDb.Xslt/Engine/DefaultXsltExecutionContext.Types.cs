@@ -1211,13 +1211,13 @@ internal sealed partial class DefaultXsltExecutionContext
                     (ItemType.Text, XdmText or string or Xdm.TextNodeItem) => true,
                     (ItemType.Comment, XdmComment) => true,
                     (ItemType.ProcessingInstruction, XdmProcessingInstruction) => true,
-                    (ItemType.Attribute, XdmAttribute) => true,
+                    (ItemType.Attribute, XdmAttribute templateAttribute) => AttributeNameMatches(templateAttribute, template.As),
                     // The kind, as for a variable; the declaration is not checked here.
                     (ItemType.SchemaElement, XdmElement) => true,
                     (ItemType.SchemaAttribute, XdmAttribute) => true,
                     (ItemType.Document, XdmDocument doc) =>
-                        template.As.DocumentElementName == null ||
-                        doc.DocumentElementLocalName == template.As.DocumentElementName,
+                        DocumentElementInNamespace(doc, template.As.DocumentElementType?.ElementNamespace) && (template.As.DocumentElementName == null ||
+                        doc.DocumentElementLocalName == template.As.DocumentElementName),
                     (ItemType.Function, XQueryFunction) => true,
                     (ItemType.Map, IDictionary<object, object?>) => true,
                     (ItemType.Array, List<object?>) => true,
@@ -1273,6 +1273,41 @@ internal sealed partial class DefaultXsltExecutionContext
         _ => false,
     };
 
+    /// <summary>
+    /// An atomic type an untyped value is cast to by the function conversion rules, with the XPath cast:
+    /// not xs:string and xs:untypedAtomic (no cast), xs:anyAtomicType (the value stays untyped), or
+    /// xs:QName (a cast that needs the namespaces in scope; it keeps its own arm).
+    /// </summary>
+    private static bool TakesUntypedCast(ItemType itemType)
+        => IsCastableAtomicType(itemType)
+            && itemType is not (ItemType.String or ItemType.UntypedAtomic or ItemType.AnyAtomicType or ItemType.QName);
+
+    /// <summary>The atomized text of a node or a temporary tree: untyped when it is to be cast.</summary>
+    private static object AtomizedText(object value, ItemType itemType)
+        => TakesUntypedCast(itemType) ? new Xdm.XsUntypedAtomic(StringValueOf(value)) : StringValueOf(value);
+
+    /// <summary>
+    /// The XPath cast of an untyped value (or text) to <paramref name="itemType"/>; false, with the cast's
+    /// error, when the cast rejects it.
+    /// </summary>
+    private static bool TryCastUntyped(object value, ItemType itemType, out object? cast, out Exception? failure)
+    {
+        try
+        {
+            cast = XQuery.Execution.TypeCastHelper.CastValue(value, itemType);
+            failure = null;
+            return cast is not null;
+        }
+        // CastValue reports a rejected value as XQueryRuntimeException only (it maps the .NET format,
+        // cast and out-of-range exceptions to one); any other exception is not a cast result.
+        catch (XQuery.Execution.XQueryRuntimeException ex)
+        {
+            cast = null;
+            failure = ex;
+            return false;
+        }
+    }
+
     private static object? CoerceToType(object? value, XdmSequenceType targetType)
     {
         if (value == null)
@@ -1300,6 +1335,11 @@ internal sealed partial class DefaultXsltExecutionContext
                 coerced[i] = CoerceToType(arr[i], targetType);
             return coerced;
         }
+        // Two or more items for a one-item type (exactly one, or zero or one) are not converted: the
+        // binding's type check reports them (ValidateValueMatchesType). The xs:string arm below joined
+        // them, so ('a', 'b') for as="xs:string" became the one string "a b".
+        if (value is object?[] { Length: > 1 } && targetType.Occurrence is Occurrence.ExactlyOne or Occurrence.ZeroOrOne)
+            return value;
         var itemType = targetType.ItemType;
 
         // Subtype substitution (XSLT 3.0 §9.3 / XPath sequence-type matching): when the value
@@ -1337,11 +1377,11 @@ internal sealed partial class DefaultXsltExecutionContext
                 var typed = XQuery.Execution.TypeCastHelper.SchemaTypedValue(annotation, annotated.StringValue, null, annotated);
                 if (typed is not null && typed is not object?[] && XQuery.Execution.TypeCastHelper.MatchesItemType(typed, itemType))
                     return typed;
-                value = typed is null or object?[] ? StringValueOf(value) : typed;
+                value = typed is null or object?[] ? AtomizedText(value, itemType) : typed;
             }
             else
             {
-                value = StringValueOf(value);
+                value = AtomizedText(value, itemType);
             }
         }
 
@@ -1364,6 +1404,14 @@ internal sealed partial class DefaultXsltExecutionContext
             if (derivedValue is not null)
                 return derivedValue;
         }
+
+        // An untyped value (or the text of an atomized node) is cast to the declared atomic type by the
+        // XPath cast (XPath 3.1 §3.1.5.2), as `cast as` casts it. A value the cast rejects is kept as it
+        // was, so the type check of the binding reports its own code. The arms below parsed it themselves:
+        // " true " and "yes" became false, "1,000" became 1000, an integer past the range of long and the
+        // text "abc" for xs:gYear were kept or wrapped without a check.
+        if (value is string or Xdm.XsUntypedAtomic && TakesUntypedCast(itemType))
+            return TryCastUntyped(value, itemType, out var cast, out _) ? cast : value;
 
         return itemType switch
         {
@@ -1665,7 +1713,8 @@ internal sealed partial class DefaultXsltExecutionContext
         if (XQuery.Execution.TypeCastHelper.MatchesItemType(value, targetType))
             return true;
 
-        // UntypedAtomic → any atomic type (per XSLT function conversion rules)
+        // UntypedAtomic → any atomic type (per XSLT function conversion rules). One the cast rejects
+        // was reported before this (CheckConvertedAtomicValue).
         if (value is Xdm.XsUntypedAtomic)
             return true;
 
@@ -1721,6 +1770,36 @@ internal sealed partial class DefaultXsltExecutionContext
         }
     }
 
+    /// <summary>
+    /// <paramref name="errorCode"/>, for every atomic type, when the conversion left a value the type does
+    /// not take: an untyped value the cast rejected (CoerceToType keeps it), with the cast's error as the
+    /// inner exception, or two or more items for a one-item type. An untyped value matched every atomic
+    /// type, so 'abc' for as="xs:integer" was bound as it was; and a type outside the strict set (xs:gYear,
+    /// xs:hexBinary, ...) was not checked at all.
+    /// </summary>
+    private void CheckConvertedAtomicValue(object? value, XdmSequenceType targetType, string errorCode, string contextName)
+    {
+        if (!IsCastableAtomicType(targetType.ItemType))
+            return;
+        var items = value as object?[] ?? [value];
+        if (targetType.Occurrence is Occurrence.ExactlyOne or Occurrence.ZeroOrOne)
+        {
+            var count = items.Count(static item => item is not null);
+            if (count > 1)
+                throw Error($"{errorCode}: {contextName} requires {(targetType.Occurrence == Occurrence.ExactlyOne ? "exactly one item" : "at most one item")} of type {targetType} but {count} items were supplied");
+        }
+        if (!TakesUntypedCast(targetType.ItemType))
+            return;
+        foreach (var item in items)
+        {
+            // A value the cast takes is left to the checks below, as before.
+            if (item is not Xdm.XsUntypedAtomic untyped || TryCastUntyped(untyped, targetType.ItemType, out _, out var failure))
+                continue;
+            var message = $"{errorCode}: {contextName} requires {targetType}, and the untyped value '{StringValueOf(untyped)}' cannot be cast to it";
+            throw failure is null ? Error(message) : Error(message, failure);
+        }
+    }
+
     internal void ValidateValueMatchesType(object? value, XdmSequenceType targetType, string errorCode, string contextName)
     {
         CheckDerivedBuiltInType(value, targetType, errorCode, contextName);
@@ -1751,6 +1830,8 @@ internal sealed partial class DefaultXsltExecutionContext
             }
             return;
         }
+
+        CheckConvertedAtomicValue(value, targetType, errorCode, contextName);
 
         // Only validate strict atomic types — string, anyURI, etc. have
         // complex coercion rules that can't be validated simply after CoerceToType
@@ -1888,8 +1969,9 @@ internal sealed partial class DefaultXsltExecutionContext
             (ItemType.ProcessingInstruction, XdmProcessingInstruction pi) =>
                 targetType.PIName == null || pi.Target == targetType.PIName,
             (ItemType.Document, XdmDocument doc) =>
-                targetType.DocumentElementName == null
-                || doc.DocumentElementLocalName == targetType.DocumentElementName,
+                DocumentElementInNamespace(doc, targetType.DocumentElementType?.ElementNamespace)
+                && (targetType.DocumentElementName == null
+                    || doc.DocumentElementLocalName == targetType.DocumentElementName),
             _ => false
         };
 
