@@ -1,24 +1,24 @@
 # Status
 
-Generated 2026-12-08 18:39 UTC by `scripts/status.sh`. Do not edit by hand.
+Generated 2026-12-09 21:13 UTC by `scripts/status.sh`. Do not edit by hand.
 
 ## Packages
 
 | package | published | repo version | state |
 |---|---|---|---|
-| `PhoenixmlDb.Core` | 2.8.0 | 2.8.0 | current |
-| `PhoenixmlDb.XQuery` | 3.2.0 | 3.2.0 | current |
-| `PhoenixmlDb.Xslt` | 3.2.0 | 3.2.0 | current |
-| `xquery4` | 3.2.0 | 3.2.0 | current |
-| `xslt` | 3.2.0 | 3.2.0 | current |
+| `PhoenixmlDb.Core` | 2.8.1 | 2.8.1 | current |
+| `PhoenixmlDb.XQuery` | 3.3.0 | 3.3.0 | current |
+| `PhoenixmlDb.Xslt` | 3.3.0 | 3.3.0 | current |
+| `xquery4` | 3.3.0 | 3.3.0 | current |
+| `xslt` | 3.3.0 | 3.3.0 | current |
 
 ## Open work
 
 | repo | open issues | open PRs |
 |---|---|---|
-| phoenixmldb-core | 4 | 0 |
+| phoenixmldb-core | 3 | 0 |
 | phoenixmldb-xquery | 5 | 0 |
-| phoenixmldb-xslt | 10 | 0 |
+| phoenixmldb-xslt | 12 | 0 |
 | phoenixmldb-cli | unreadable | unreadable |
 
 ### Open issues
@@ -26,7 +26,6 @@ Generated 2026-12-08 18:39 UTC by `scripts/status.sh`. Do not edit by hand.
 **phoenixmldb-core**
 
 - [66] XdmValue: factories for xs:date and xs:time that keep a timezone
-- [65] XmlSerializer writes a carriage return in text as a line feed
 - [64] Performance: avoid a 256 MiB-stack OS thread per XInclude expansion
 - [62] Performance: avoid eagerly duplicating ancestor string values during XML parsing
 
@@ -40,6 +39,8 @@ Generated 2026-12-08 18:39 UTC by `scripts/status.sh`. Do not edit by hand.
 
 **phoenixmldb-xslt**
 
+- [683] fn:transform: source-node is not stripped by xsl:strip-space
+- [682] fn:transform: static-params values are bound as strings at run time
 - [680] XPST0008 and XTSE0650 are raised at run time, not when the stylesheet is compiled
 - [674] Performance: add benchmarks for keys, ids, patterns, template lookup, and transform()
 - [673] Performance: eliminate avoidable materialization in hot node traversals
@@ -49,7 +50,7 @@ Generated 2026-12-08 18:39 UTC by `scripts/status.sh`. Do not edit by hand.
 - [669] Performance: cache per-tree key() and id() lookup indexes
 - [582] Schxslt2 transpiled XSLT 3.0 with streaming passing (after an edit) strict streamability analyis of Saxon EE and of go-xml doesn't stream with PhoenixmlDb.Xslt
 - [445] Nightly regression report
-- [13] Backlog triage: 57 failing W3C XSLT cases (11,461/11,518 applicable pass)
+- [13] Backlog triage: 37 failing W3C XSLT cases (11,485/11,522 applicable pass)
 
 ### Open PRs
 
