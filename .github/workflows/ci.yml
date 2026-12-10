@@ -20,8 +20,15 @@ env:
   DOTNET_NOLOGO: true
 
 jobs:
+  # Linux runner choice. A pull request from a fork always runs on a GitHub-hosted runner
+  # (ubuntu-latest). All other events (push, tag, schedule, manual run, a call from another
+  # workflow, and a pull request from a branch in this repository) use the runner labels in the
+  # repository variable LINUX_RUNS_ON, as a JSON array. When LINUX_RUNS_ON is not set, every
+  # event uses ubuntu-latest. The form `fork-pr && 'ubuntu-latest' || fromJSON(...)` is safe:
+  # `a && b || c` gives c only when b is false, and 'ubuntu-latest' is a non-empty string, so it
+  # is true. Windows and macOS jobs stay on GitHub-hosted runners.
   build:
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON(vars.LINUX_RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || fromJSON(vars.LINUX_RUNS_ON || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -59,15 +66,15 @@ jobs:
 
       - name: Restore
         run: |
-          dotnet restore src/PhoenixmlDb.Xslt
-          dotnet restore src/PhoenixmlDb.Xslt.Cli
+          dotnet restore src/PhoenixmlDb.Xslt -p:EnableAppHostPackDownload=true
+          dotnet restore src/PhoenixmlDb.Xslt.Cli -p:EnableAppHostPackDownload=true
 
       - name: Build
         env:
           BUILD_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          dotnet build src/PhoenixmlDb.Xslt -c Release --no-restore -p:Version="$BUILD_VERSION"
-          dotnet build src/PhoenixmlDb.Xslt.Cli -c Release --no-restore -p:Version="$BUILD_VERSION"
+          dotnet build src/PhoenixmlDb.Xslt -c Release --no-restore -p:Version="$BUILD_VERSION" -p:EnableAppHostPackDownload=true
+          dotnet build src/PhoenixmlDb.Xslt.Cli -c Release --no-restore -p:Version="$BUILD_VERSION" -p:EnableAppHostPackDownload=true
 
       - name: Extract release notes for this version
         id: notes
@@ -137,7 +144,7 @@ jobs:
   # Conformance (W3C XSLT 3.0) is not run here either: it needs a ~470 MB suite
   # checkout and takes ~9 min per TFM. It lives in conformance.yml.
   test:
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON(vars.LINUX_RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || fromJSON(vars.LINUX_RUNS_ON || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
 
@@ -156,15 +163,15 @@ jobs:
 
       - name: Test
         run: |
-          dotnet test tests/PhoenixmlDb.Xslt.Tests -c Release
-          dotnet test tests/PhoenixmlDb.Xslt.LanguageServer.Tests -c Release
-          dotnet test tests/PhoenixmlDb.Xslt.Cli.Tests -c Release
+          dotnet test tests/PhoenixmlDb.Xslt.Tests -c Release -p:EnableAppHostPackDownload=true
+          dotnet test tests/PhoenixmlDb.Xslt.LanguageServer.Tests -c Release -p:EnableAppHostPackDownload=true
+          dotnet test tests/PhoenixmlDb.Xslt.Cli.Tests -c Release -p:EnableAppHostPackDownload=true
 
   # The same build and tests on SDK 10. global.json pins SDK 11; this job repoints it, so the
   # projects build net8.0;net10.0 alone (Directory.Build.props adds net11.0 only on SDK 11). It proves
   # those builds need nothing from SDK 11, and that a host still on SDK 10 can build.
   build-sdk10:
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON(vars.LINUX_RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || fromJSON(vars.LINUX_RUNS_ON || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
 
@@ -191,14 +198,14 @@ jobs:
 
       - name: Build
         run: |
-          dotnet build src/PhoenixmlDb.Xslt -c Release
-          dotnet build src/PhoenixmlDb.Xslt.Cli -c Release
+          dotnet build src/PhoenixmlDb.Xslt -c Release -p:EnableAppHostPackDownload=true
+          dotnet build src/PhoenixmlDb.Xslt.Cli -c Release -p:EnableAppHostPackDownload=true
 
       - name: Test
         run: |
-          dotnet test tests/PhoenixmlDb.Xslt.Tests -c Release
-          dotnet test tests/PhoenixmlDb.Xslt.LanguageServer.Tests -c Release
-          dotnet test tests/PhoenixmlDb.Xslt.Cli.Tests -c Release
+          dotnet test tests/PhoenixmlDb.Xslt.Tests -c Release -p:EnableAppHostPackDownload=true
+          dotnet test tests/PhoenixmlDb.Xslt.LanguageServer.Tests -c Release -p:EnableAppHostPackDownload=true
+          dotnet test tests/PhoenixmlDb.Xslt.Cli.Tests -c Release -p:EnableAppHostPackDownload=true
 
   # Windows. Every other job here is ubuntu-latest, and we ship a Windows CLI: until this job
   # existed, Windows-only defects reached us only through Martin Honnen. #179 is the example.
@@ -276,7 +283,7 @@ jobs:
   publish:
     needs: [build, test, test-windows, build-sdk10]
     if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON(vars.LINUX_RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || fromJSON(vars.LINUX_RUNS_ON || '"ubuntu-latest"') }}
     permissions:
       contents: read
       id-token: write
