@@ -1,6 +1,6 @@
 # Status
 
-Generated 2026-12-10 22:58 UTC by `scripts/status.sh`. Do not edit by hand.
+Generated 2026-12-11 23:40 UTC by `scripts/status.sh`. Do not edit by hand.
 
 ## Packages
 
@@ -17,7 +17,7 @@ Generated 2026-12-10 22:58 UTC by `scripts/status.sh`. Do not edit by hand.
 | repo | open issues | open PRs |
 |---|---|---|
 | phoenixmldb-core | 3 | 0 |
-| phoenixmldb-xquery | 5 | 1 |
+| phoenixmldb-xquery | 5 | 0 |
 | phoenixmldb-xslt | 12 | 0 |
 | phoenixmldb-cli | unreadable | unreadable |
 
@@ -53,10 +53,6 @@ Generated 2026-12-10 22:58 UTC by `scripts/status.sh`. Do not edit by hand.
 - [13] Backlog triage: 37 failing W3C XSLT cases (11,485/11,522 applicable pass)
 
 ### Open PRs
-
-**phoenixmldb-xquery**
-
-- [474] cli: --help opens with the tool's name and maker; README runs xquery
 
 ## Defect register
 
