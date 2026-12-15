@@ -7,6 +7,11 @@ Requires PhoenixmlDb.XQuery 3.4.0 and PhoenixmlDb.Core 2.9.0.
 
 ### Breaking — read this when you upgrade
 
+- **The json output method raises SENR0001 for an attribute or namespace node that is not in an
+  element** (Serialization 3.1, sequence normalization), in a map, in an array or at the top level,
+  whatever `json-node-output-method` is. It wrote the attribute as `n="v"` (with
+  `json-node-output-method` text, as its value) and a namespace node as its URI. The adaptive
+  method still writes them.
 - **`xsl:map-entry` with text content gives a text node.** `xsl:map-entry` with content (no
   `select`) that writes only text gives a text node, as XSLT 3.0 requires; it gave a string with
   the text escaped (`a<b` became `a&lt;b`), and characters such as a carriage return were escaped
@@ -27,6 +32,12 @@ Requires PhoenixmlDb.XQuery 3.4.0 and PhoenixmlDb.Core 2.9.0.
   `xsl:map-entry` above, this also keeps the JSON output of an entry with text content as it was.
 - **`fn:transform` with `delivery-format` raw** could stop with an error about a freed temporary
   tree when its result held a node of another store; that node is now copied.
+
+### Known issues
+
+- A parameter without `as=` whose content mixes text or elements with `xsl:sequence` items gets
+  only the items; and an `xsl:with-param` with a sequence type puts elements after the other
+  items. Write the content without `xsl:sequence`, or use `select=`.
 
 ## 3.3.0 — 2026-12-09
 
