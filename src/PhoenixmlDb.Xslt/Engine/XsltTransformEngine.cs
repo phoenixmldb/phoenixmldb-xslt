@@ -2158,6 +2158,13 @@ public sealed partial class XsltTransformEngine
             }
             case Xdm.Nodes.XdmNode node:
             {
+                // An attribute or namespace node that is not in an element cannot be serialized by
+                // the json method, whatever json-node-output-method is (Serialization 3.1 §2,
+                // sequence normalization: SENR0001). The adaptive method writes it.
+                if (!adaptive && node is Xdm.Nodes.XdmAttribute or Xdm.Nodes.XdmNamespace)
+                    throw new XsltException(node is Xdm.Nodes.XdmAttribute
+                        ? "SENR0001: The json output method cannot serialize an attribute node that is not in an element"
+                        : "SENR0001: The json output method cannot serialize a namespace node that is not in an element");
                 // Adaptive mode always serializes nodes as XML
                 if (adaptive)
                     return SerializeXdmNodeAsXml(node, store);
