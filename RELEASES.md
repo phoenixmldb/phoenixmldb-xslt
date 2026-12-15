@@ -1,6 +1,6 @@
 # Release History
 
-## 3.4.0 — unreleased
+## 3.4.0 — 2026-12-15
 
 Fixes for `fn:transform`, `fn:path`, `fn:root`, `xsl:map-entry` and the functions that find IDs.
 Requires PhoenixmlDb.XQuery 3.4.0 and PhoenixmlDb.Core 2.9.0.
