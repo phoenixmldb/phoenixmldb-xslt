@@ -5443,12 +5443,7 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
                 }
                 else
                 {
-                    value = items.Count switch
-                    {
-                        0 => null,
-                        1 => items[0],
-                        _ => items.ToArray()
-                    };
+                    value = ItemsToValue(items);
                 }
             }
             finally
@@ -5566,14 +5561,7 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
             try
             {
                 await instruction.Content.ExecuteAsync(this).ConfigureAwait(false);
-                var items = _sequenceAccumulator;
-                var member = items.Count switch
-                {
-                    0 => (object?)null,
-                    1 => items[0],
-                    _ => items.ToArray()
-                };
-                array.Add(member);
+                array.Add(ItemsToValue(_sequenceAccumulator));
             }
             finally
             {
@@ -5609,12 +5597,7 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
                     }
                     else
                     {
-                        value = items.Count switch
-                        {
-                            0 => null,
-                            1 => items[0],
-                            _ => items.ToArray()
-                        };
+                        value = ItemsToValue(items);
                     }
                 }
                 finally

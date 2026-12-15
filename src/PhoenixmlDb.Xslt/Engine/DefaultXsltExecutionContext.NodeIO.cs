@@ -264,6 +264,24 @@ internal sealed partial class DefaultXsltExecutionContext
     /// materialized wherever a value stops being "sequence under construction" and becomes a
     /// node the stylesheet can navigate, compare or subtract.
     /// </remarks>
+    // The value a body's items make: a text item becomes a parentless text node (XSLT 3.0
+    // §11.4.2), as a variable binding makes it, so the value can be navigated, compared and
+    // serialized. In a function body text is collected as such items.
+    private object? ItemsToValue(List<object?> items)
+    {
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (items[i] is Xdm.TextNodeItem item && MaterializeTextNodeItem(item) is { } text)
+                items[i] = text;
+        }
+        return items.Count switch
+        {
+            0 => null,
+            1 => items[0],
+            _ => items.ToArray()
+        };
+    }
+
     private XdmText? MaterializeTextNodeItem(Xdm.TextNodeItem item)
     {
         if (_nodeStore == null) return null;
