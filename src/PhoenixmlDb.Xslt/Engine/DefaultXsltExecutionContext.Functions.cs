@@ -3271,8 +3271,10 @@ internal sealed partial class DefaultXsltExecutionContext
             // spec's implicit-document-node idiom, and XSpec's wrap:wrap-nodes is exactly it —
             // its wrapper document came back with no children, so every x:expect whose @test
             // navigates from the context item saw an empty sequence.
-            if (func.As != null
-                && func.As.ItemType is ItemType.Document or ItemType.Node or ItemType.Item)
+            // A function without as= returns item()* (§10.3): a temporary tree it returns is a
+            // document node too, not the tree's text.
+            if (func.As == null
+                || func.As.ItemType is ItemType.Document or ItemType.Node or ItemType.Item)
             {
                 if (funcResult is ResultTreeFragment rtfResult)
                 {
