@@ -16,10 +16,15 @@ Requires PhoenixmlDb.XQuery 3.4.0 and PhoenixmlDb.Core 2.9.0.
 
 - **`fn:path` and `fn:root` on a node from another transformation** (for example captured in a
   function item) give the correct result; they could return a wrong path or a wrong node.
-- **`id`, `element-with-id` and `idref` find the attributes a DTD declares** ID, IDREF or IDREFS
-  in a document the transformation reads, also when the DTD declares only the attribute list.
-  `id` and `element-with-id` found only the IDs of elements the DTD declares, and `idref` found
-  none.
+- **`id`, `element-with-id` and `idref` find the attributes declared ID, IDREF or IDREFS in the
+  internal DTD subset** (the declarations inside the DOCTYPE) of a document the transformation
+  reads, also when the DTD declares only the attribute list. `id` and `element-with-id` found only
+  the IDs of elements the DTD declares, and `idref` found none. Declarations in an external DTD
+  file are not read.
+- **The json output method writes a text node escaped**, as its XML serialization (the default
+  json-node-output-method) and as `serialize()` does: `<`, `&` and `>` as `&lt;`, `&amp;` and
+  `&gt;`, a carriage return as `&#xD;`. It wrote the node's text as it was. With the change to
+  `xsl:map-entry` above, this also keeps the JSON output of an entry with text content as it was.
 - **`fn:transform` with `delivery-format` raw** could stop with an error about a freed temporary
   tree when its result held a node of another store; that node is now copied.
 

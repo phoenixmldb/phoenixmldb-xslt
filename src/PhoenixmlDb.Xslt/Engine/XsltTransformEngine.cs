@@ -2210,8 +2210,10 @@ public sealed partial class XsltTransformEngine
                 return $"<!--{comment.StringValue}-->";
             case Xdm.Nodes.XdmProcessingInstruction pi:
                 return $"<?{pi.Target} {pi.StringValue}?>";
+            // A text node is written as markup, as its XML serialization (Serialization 3.1 §10,
+            // json-node-output-method): "<", "&" and ">" escaped, CR as a character reference.
             case Xdm.Nodes.XdmText text:
-                return text.Value ?? "";
+                return DefaultXsltExecutionContext.EscapeText(text.Value ?? "");
             case Xdm.Nodes.XdmDocument:
             case Xdm.Nodes.XdmElement:
                 if (store != null)
