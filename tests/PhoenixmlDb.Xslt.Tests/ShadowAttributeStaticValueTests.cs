@@ -14,7 +14,7 @@ namespace PhoenixmlDb.Xslt.Tests;
 /// understood <c>||</c>, <c>$var</c> and literals, and when it met anything else it substituted the
 /// expression's SOURCE TEXT where its value belonged. See BUGS.md #47.
 ///
-/// Test shapes contributed by the parsers2 session; the <c>'a' || 'b'</c> and StringConcat cases
+/// Test shapes from review; the <c>'a' || 'b'</c> and StringConcat cases
 /// were added from the repro matrix that found the remaining two defects.
 /// </remarks>
 public sealed class ShadowAttributeStaticValueTests : IDisposable
@@ -51,7 +51,7 @@ public sealed class ShadowAttributeStaticValueTests : IDisposable
     /// the pasted text is inside the exception message, which is exactly where it must not be. And
     /// the <c>ok:</c> prefix separates "compiled and produced the right answer" from "failed for
     /// some unrelated reason", without which a NotContain assertion passes trivially on any
-    /// failure. Design from the parsers2 session.
+    /// failure.
     /// </remarks>
     private async Task<string> OutcomeAsync(string stylesheet)
     {

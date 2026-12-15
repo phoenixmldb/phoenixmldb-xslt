@@ -12,7 +12,7 @@
     <ProjectReference Include="../../src/PhoenixmlDb.Xslt/PhoenixmlDb.Xslt.csproj" />
     <!-- NOTE: the PhoenixmlDb.TestUtilities ProjectReference was removed — it is unused
          by the conformance tests (no type usage) and the tests/PhoenixmlDb.TestUtilities
-         symlink points at the DB-ENGINE repo's TestUtilities (Storage/LMDB deps) which does
+         symlink points at the database repository's TestUtilities (Storage/LMDB deps) which does
          not resolve in this repo's build context — it broke the whole conformance build
          (NU1010 + CS0246). It had been the *transitive* source of the test-framework
          packages below; those are now declared directly (mirroring PhoenixmlDb.Xslt.Tests). -->

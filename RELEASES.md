@@ -1,5 +1,28 @@
 # Release History
 
+## 3.4.0 — 2026-12-15
+
+Fixes for `fn:transform`, `fn:path`, `fn:root`, `xsl:map-entry` and the functions that find IDs.
+Requires PhoenixmlDb.XQuery 3.4.0 and PhoenixmlDb.Core 2.9.0.
+
+### Breaking — read this when you upgrade
+
+- **`xsl:map-entry` with text content gives a text node.** `xsl:map-entry` with content (no
+  `select`) that writes only text gives a text node, as XSLT 3.0 requires; it gave a string with
+  the text escaped (`a<b` became `a&lt;b`), and characters such as a carriage return were escaped
+  too. Content with markup is unchanged.
+
+### Fixed
+
+- **`fn:path` and `fn:root` on a node from another transformation** (for example captured in a
+  function item) give the correct result; they could return a wrong path or a wrong node.
+- **`id`, `element-with-id` and `idref` find the attributes a DTD declares** ID, IDREF or IDREFS
+  in a document the transformation reads, also when the DTD declares only the attribute list.
+  `id` and `element-with-id` found only the IDs of elements the DTD declares, and `idref` found
+  none.
+- **`fn:transform` with `delivery-format` raw** could stop with an error about a freed temporary
+  tree when its result held a node of another store; that node is now copied.
+
 ## 3.3.0 — 2026-12-09
 
 Compile a stylesheet once and run it on many threads; functions from the host; nodes from other
@@ -1433,7 +1456,7 @@ metadata providers now receive `Q{uri}local` rather than a prefixed key).
   `fn:serialize` resolved namespace URIs only for one store type and emitted `xmlns:p=""` for
   everything else — output that would not reparse. XQuery 2.0.0 carries the store-aware
   serializers, so the override is retired rather than maintained in two places.
-- **Four defects found by compiling a Schematron suite**, from the Schematron session.
+- **Four defects found while compiling a Schematron suite.**
 
 ## 1.8.0 — 2026-09-13
 

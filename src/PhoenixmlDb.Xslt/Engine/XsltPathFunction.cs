@@ -51,15 +51,15 @@ internal sealed class XsltPathFunction : PhoenixmlDb.XQuery.Ast.XQueryFunction
 
         const string orphanRoot = "Q{http://www.w3.org/2005/xpath-functions}root()";
 
+        // The tree is read in the node's own store: a node of another transformation (captured in a
+        // function item, for example) names ids of that store, which in the run store are other nodes or
+        // none. A node with no store is read in the run store, as before.
+        var storeless = StorelessPolicy.RunCreated(store);
+
         // Find the tree root first
         var treeRoot = node;
-        while (treeRoot.Parent.HasValue && treeRoot.Parent.Value != NodeId.None && store != null)
-        {
-            var parent = store.GetNode(treeRoot.Parent.Value);
-            if (parent == null)
-                break;
+        while (OwnerReader.ParentOf(treeRoot, storeless) is { } parent)
             treeRoot = parent;
-        }
 
         bool isDocumentRooted = treeRoot is XdmDocument;
 
@@ -73,12 +73,8 @@ internal sealed class XsltPathFunction : PhoenixmlDb.XQuery.Ast.XQueryFunction
 
         while (current != null && !ReferenceEquals(current, treeRoot))
         {
-            segments.Add(GetSegment(current, store));
-
-            if (current.Parent.HasValue && current.Parent.Value != NodeId.None && store != null)
-                current = store.GetNode(current.Parent.Value);
-            else
-                current = null;
+            segments.Add(GetSegment(current, storeless));
+            current = OwnerReader.ParentOf(current, storeless);
         }
 
         segments.Reverse();
@@ -89,20 +85,20 @@ internal sealed class XsltPathFunction : PhoenixmlDb.XQuery.Ast.XQueryFunction
             return orphanRoot + "/" + string.Join("/", segments);
     }
 
-    private static string GetSegment(XdmNode node, XdmInMemoryStore? store)
+    private static string GetSegment(XdmNode node, StorelessPolicy storeless)
     {
         switch (node)
         {
             case XdmElement elem:
             {
-                var nsUri = store?.GetNamespaceUri(elem.Namespace) ?? "";
-                var position = GetSiblingPosition(node, store);
+                var nsUri = OwnerReader.UriOf(node, elem.Namespace, storeless) ?? "";
+                var position = GetSiblingPosition(node, storeless);
                 return $"Q{{{nsUri}}}{elem.LocalName}[{position}]";
             }
 
             case XdmAttribute attr:
             {
-                var nsUri = store?.GetNamespaceUri(attr.Namespace) ?? "";
+                var nsUri = OwnerReader.UriOf(node, attr.Namespace, storeless) ?? "";
                 if (string.IsNullOrEmpty(nsUri))
                     return $"@{attr.LocalName}";
                 return $"@Q{{{nsUri}}}{attr.LocalName}";
@@ -110,19 +106,19 @@ internal sealed class XsltPathFunction : PhoenixmlDb.XQuery.Ast.XQueryFunction
 
             case XdmText:
             {
-                var position = GetSiblingPosition(node, store, XdmNodeKind.Text);
+                var position = GetSiblingPosition(node, storeless, XdmNodeKind.Text);
                 return $"text()[{position}]";
             }
 
             case XdmComment:
             {
-                var position = GetSiblingPosition(node, store, XdmNodeKind.Comment);
+                var position = GetSiblingPosition(node, storeless, XdmNodeKind.Comment);
                 return $"comment()[{position}]";
             }
 
             case XdmProcessingInstruction pi:
             {
-                var position = GetSiblingPosition(node, store, XdmNodeKind.ProcessingInstruction, pi.Target);
+                var position = GetSiblingPosition(node, storeless, XdmNodeKind.ProcessingInstruction, pi.Target);
                 return $"processing-instruction({pi.Target})[{position}]";
             }
 
@@ -141,13 +137,9 @@ internal sealed class XsltPathFunction : PhoenixmlDb.XQuery.Ast.XQueryFunction
     /// <summary>
     /// Gets the 1-based position of this node among its like-named/like-typed siblings.
     /// </summary>
-    private static int GetSiblingPosition(XdmNode node, XdmInMemoryStore? store, XdmNodeKind? filterKind = null, string? filterName = null)
+    private static int GetSiblingPosition(XdmNode node, StorelessPolicy storeless, XdmNodeKind? filterKind = null, string? filterName = null)
     {
-        if (store == null || !node.Parent.HasValue)
-            return 1;
-
-        var parent = store.GetNode(node.Parent.Value);
-        if (parent == null)
+        if (OwnerReader.ParentOf(node, storeless) is not { } parent)
             return 1;
 
         var childIds = parent switch
@@ -160,7 +152,7 @@ internal sealed class XsltPathFunction : PhoenixmlDb.XQuery.Ast.XQueryFunction
         int position = 0;
         foreach (var childId in childIds)
         {
-            var child = store.GetNode(childId);
+            var child = OwnerReader.Related(parent, childId, storeless);
             if (child == null)
                 continue;
 

@@ -42,14 +42,12 @@ internal sealed class XsltRootFunction : PhoenixmlDb.XQuery.Ast.XQueryFunction
 
     internal XdmNode TraverseToRoot(XdmNode node)
     {
+        // Read in the node's own store (a node of another transformation names ids of that store); a
+        // node with no store in the run store, as before.
+        var storeless = StorelessPolicy.RunCreated(_context._nodeStore);
         var current = node;
-        while (current.Parent is { } parentId)
-        {
-            var parent = _context._nodeStore?.GetNode(parentId);
-            if (parent == null)
-                break;
+        while (OwnerReader.ParentOf(current, storeless) is { } parent)
             current = parent;
-        }
         return current;
     }
 }

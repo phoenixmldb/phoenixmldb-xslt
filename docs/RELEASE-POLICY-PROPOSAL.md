@@ -4,11 +4,10 @@
 lockstep in place first**, and **lockstep includes the MCP servers** — added below in §3a.
 Nothing else here is implemented. Written in response to four directives given 2026-09-11:
 
-> slow down the blistering cadence of NuGet releases — we have over 50 incremental releases
-> public on NuGet and this isn't a good look for us / XSLT, XQuery and XSpec releases in
-> lockstep / Set up dependencies however we need to for development mode (typically project
-> reference) so we can fix bugs, switching back before git commits and/or releases / the
-> db-engine agent can wait — we have far too many open issues right now
+In short: slow the cadence of NuGet releases (over 50 incremental releases are public);
+release XSLT, XQuery and XSpec in lockstep; set up a development mode that builds against the
+sibling libraries' source (typically project references), switched back before commits and
+releases; and defer the database work while many issues are open.
 
 ## 1. The numbers, since "over 50" understates it
 
@@ -34,7 +33,7 @@ publishes per push — so the count is purely how often someone tags.
 ## 2. Lockstep is easier than it looks, because the blocking fact is wrong
 
 It was reported that `PhoenixmlDb.XSpec.Cli` is built from the database repo, which would make
-lockstep depend on db-engine — who has just been deprioritised. **That is not where it lives.**
+lockstep depend on the database work, which had just been deprioritised. **That is not where it lives.**
 
 Verified: it is in the **`xspec` fork** (`phoenixmldb/xspec`, branch `phxspec`), at
 `dotnet/PhoenixmlDb.XSpec.Cli/`, published by `.github/workflows/phxspec-publish.yml` on the tag
@@ -45,7 +44,7 @@ of the database repo pointing at this same fork. A grep that walks into the subm
 though the source lives in the database repo. It does not — the fork is the source of truth, and
 the submodule is a consumer of it.
 
-**So "XSpec in lockstep" does not require db-engine, and the two directives do not conflict.**
+**So "XSpec in lockstep" does not require the database work, and the two directives do not conflict.**
 
 Its dependency is a clean single edge — `PhoenixmlDb.Xslt` only — so it slots into the train
 after Xslt with no cycle.
@@ -65,11 +64,8 @@ That is also what lockstep needs. **Same fix, two motivations.**
 
 ## 3b. Ordering constraint, added 2026-09-11
 
-Lucas:
-
-> parsers2 is under orders to advance as far as possible with xslt before updating xquery AND
-> before doing any releases. No more increments — we are far past daily half-measured public
-> nuget pushes
+The ordering, as directed: XSLT work advances as far as possible before XQuery is updated and
+before any release, and there are no more incremental public NuGet pushes.
 
 Two things, and they compose with everything above:
 
@@ -204,7 +200,7 @@ Four rules, each from a way this was actually got wrong:
   makes every test green without running anything: absence reading as success.
 - **Print the count even when it is zero**, so a silent gate is visibly distinguishable from a
   passing one. An inert check and a satisfied check look identical from the outside.
-- **Audit the gate itself once.** parsers2 wrote this check, ran three sweeps behind it, and
+- **Audit the gate itself once.** A maintainer wrote this check, ran three sweeps behind it, and
   found by chance that it had been inert the whole time — on the same day they were holding
   someone else to BUGS #97, which is precisely "a check that validates what the method already
   guarantees".
@@ -227,7 +223,7 @@ matters, diff the FAILED **case names**, not just the per-set counts — the per
 same blindness as chunk totals, one level down.
 
 **Before step 2, re-run the external reporter's own cases against the tip you are about to tag.**
-parsers2 re-verified Martin Honnen's three reproductions after five streaming merges had landed —
+A maintainer re-verified Martin Honnen's three reproductions after five streaming merges had landed —
 they still pass — and made the point that matters: **that check is worth repeating immediately
 before cutting rather than trusting an earlier run**, because more merges land in between.
 
@@ -282,7 +278,7 @@ bad nuspec, a missing dependency, a wrong tool manifest. Once against nuget.org 
 version — that catches anything the feed does to it. They fail differently and neither implies
 the other.
 
-**And the two runs collapse into one silently, via the global packages folder** (db-engine).
+**And the two runs collapse into one silently, via the global packages folder** (found in the database repository).
 Packing locally puts the same id and version into `~/.nuget/packages`; the "against nuget.org"
 run is then satisfied from cache and **never touches the feed.** Both runs pass, one of them
 proved nothing, and nothing says so.
@@ -360,8 +356,8 @@ mechanism:
 **DECIDED 2026-09-11: hold it. Lockstep goes in first, and 1.8.0 becomes the first lockstep
 train.** The argument below is left as written because it records what was weighed.
 
-My recommendation was to cut it as the last train under the old process; parsers2's was to hold.
-Lucas took parsers2's. The cost is that #51 and #52 stay unfixed in the wild for as long as the
+My recommendation was to cut it as the last train under the old process; a maintainer's was to hold.
+Lucas took the latter. The cost is that #51 and #52 stay unfixed in the wild for as long as the
 lockstep work takes, which makes that work the thing standing between users and two silent
 wrong-answer defects — worth saying plainly so it is scheduled like it matters, not treated as
 cleanup.
@@ -381,7 +377,7 @@ defects are the only thing a user can install. Under the proposed policy, 1.8.0 
 shape of release that qualifies — which is the argument for cutting it rather than an exception
 to the rule.
 
-**Counter-argument, stated fairly:** parsers2 recommends holding until the policy is agreed, and
+**Counter-argument, stated fairly:** a maintainer recommends holding until the policy is agreed, and
 if lockstep is implemented first, 1.8.0 becomes the first train under the new process rather
 than the last under the old. That is tidier, and costs only the time it takes to split the CLI
 publishing. If that work is days rather than weeks, holding is defensible.

@@ -6533,7 +6533,11 @@ public sealed partial class XsltTransformEngine
                         }
 
                         var attrId = store.NextId();
+                        // The DTD's attribute-list declarations type an attribute also when the DTD
+                        // does not declare its element; GetElementById sees only declared elements.
+                        var declared = DtdAttributeDeclarations.KindOf(attr);
                         var isId = (attr.LocalName == "id" && attr.Prefix == "xml")
+                            || declared == DtdAttributeDeclarations.Kind.Id
                             || attr.SchemaInfo?.SchemaType?.TypeCode == System.Xml.Schema.XmlTypeCode.Id
                             || (attr.OwnerDocument?.GetElementById(attr.Value) == attr.OwnerElement
                                 && attr.OwnerElement != null);
@@ -6546,7 +6550,8 @@ public sealed partial class XsltTransformEngine
                             LocalName = attr.LocalName,
                             Prefix = string.IsNullOrEmpty(attr.Prefix) ? null : attr.Prefix,
                             Value = attr.Value,
-                            IsId = isId
+                            IsId = isId,
+                            IsIdRef = declared == DtdAttributeDeclarations.Kind.IdRef
                         };
                         store.Register(xdmAttr);
                         attrIds.Add(attrId);

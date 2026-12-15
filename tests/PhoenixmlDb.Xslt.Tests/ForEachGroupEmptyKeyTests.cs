@@ -209,7 +209,7 @@ public class ForEachGroupEmptyKeyTests
     // The buffered executor raised this correctly all along, via a loose
     // IEnumerable test. A first revision of the shared helper carved arrays out as
     // "one item, never empty", which silently removed that. Caught in review
-    // (parsers2 on #152); this test is why it cannot be removed again by accident.
+    // (on #152); this test is why it cannot be removed again by accident.
     private static string AdjacentKeyStylesheet(bool streamable, string key) => $$"""
         <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="3.0"
             exclude-result-prefixes="#all">

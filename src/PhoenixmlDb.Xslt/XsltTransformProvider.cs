@@ -614,8 +614,11 @@ public sealed class XsltTransformProvider : ITransformProvider
         Dictionary<object, NodeId?> trees)
     {
         // One owner = keep: a node the caller's store already holds (a run in the caller's own store)
-        // comes back as itself, with its identity.
-        if (wrapped.Node is { } own && (ReferenceEquals(own.Store, builder) || ReferenceEquals(builder.GetNode(own.Id), own)))
+        // comes back as itself, with its identity. The node's id is the inner run's: in a store of
+        // its own it can fall in the run of a freed temporary tree of the caller's, which a lookup
+        // by id reports as an error (xslt#516), so the transform's store is asked about the object.
+        if (wrapped.Node is { } own && (ReferenceEquals(own.Store, builder)
+            || (builder is XdmInMemoryStore memory ? memory.HoldsLive(own) : ReferenceEquals(builder.GetNode(own.Id), own))))
             return own;
         if (string.IsNullOrEmpty(wrapped.Xml)) return null;
         var store = builder as INodeStore;
