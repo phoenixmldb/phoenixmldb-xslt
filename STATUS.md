@@ -1,15 +1,15 @@
 # Status
 
-Generated 2026-12-13 21:50 UTC by `scripts/status.sh`. Do not edit by hand.
+Generated 2026-12-15 02:06 UTC by `scripts/status.sh`. Do not edit by hand.
 
 ## Packages
 
 | package | published | repo version | state |
 |---|---|---|---|
-| `PhoenixmlDb.Core` | 2.8.1 | 2.8.1 | current |
-| `PhoenixmlDb.XQuery` | 3.3.0 | 3.3.0 | current |
+| `PhoenixmlDb.Core` | 2.9.0 | 2.9.0 | current |
+| `PhoenixmlDb.XQuery` | 3.4.0 | 3.4.0 | current |
 | `PhoenixmlDb.Xslt` | 3.3.0 | 3.3.0 | current |
-| `xquery4` | 3.3.0 | 3.3.0 | current |
+| `xquery4` | 3.3.0 | 3.4.0 | **repo is at 3.4.0, nuget.org has 3.3.0** |
 | `xslt` | 3.3.0 | 3.3.0 | current |
 
 ## Open work
@@ -18,7 +18,7 @@ Generated 2026-12-13 21:50 UTC by `scripts/status.sh`. Do not edit by hand.
 |---|---|---|
 | phoenixmldb-core | 3 | 0 |
 | phoenixmldb-xquery | 5 | 0 |
-| phoenixmldb-xslt | 12 | 0 |
+| phoenixmldb-xslt | 12 | 1 |
 | phoenixmldb-cli | unreadable | unreadable |
 
 ### Open issues
@@ -53,6 +53,10 @@ Generated 2026-12-13 21:50 UTC by `scripts/status.sh`. Do not edit by hand.
 - [13] Backlog triage: 37 failing W3C XSLT cases (11,485/11,522 applicable pass)
 
 ### Open PRs
+
+**phoenixmldb-xslt**
+
+- [685] PhoenixmlDb.Xslt 3.4.0
 
 ## Defect register
 
