@@ -30,6 +30,10 @@ Requires PhoenixmlDb.XQuery 3.4.0 and PhoenixmlDb.Core 2.9.0.
   `xsl:function` without `as=` returns it, and when `xsl:map-entry`, `xsl:array` or
   `xsl:array-member` take it with `select=`. A path such as `f()//*` raised XPTY0019; and
   `f() instance of element()` was true, now false (it is a document node).
+- **Text content of `xsl:map-entry`, `xsl:array-member` and `xsl:entry` (in `xsl:record`) in an
+  `xsl:function`** gives a text node: `path()` and `root()` find it, and `serialize()` with the
+  json method escapes it. It gave a value that was not a node, and `serialize()` wrote `&` and `<`
+  as they were.
 - **The json output method writes a text node escaped**, as its XML serialization (the default
   json-node-output-method) and as `serialize()` does: `<`, `&` and `>` as `&lt;`, `&amp;` and
   `&gt;`, a carriage return as `&#xD;`. It wrote the node's text as it was. With the change to
@@ -42,6 +46,8 @@ Requires PhoenixmlDb.XQuery 3.4.0 and PhoenixmlDb.Core 2.9.0.
 - A parameter without `as=` whose content mixes text or elements with `xsl:sequence` items gets
   only the items; and an `xsl:with-param` with a sequence type puts elements after the other
   items. Write the content without `xsl:sequence`, or use `select=`.
+- In a template, `xsl:entry` (in `xsl:record`) with text content only gives a string, not a text
+  node as in an `xsl:function`.
 
 ## 3.3.0 — 2026-12-09
 
