@@ -224,8 +224,10 @@ public sealed class XdmInMemoryStore : INodeBuilder, IXdmNodeStore, PhoenixmlDb.
 
     // The temporary tree whose ids include id: the open tree, or one with a recorded run. A run
     // whose tree was freed is an error, not "no such node": an id of a freed tree was kept where
-    // its node was not, and reading it as absent would give wrong results silently.
-    private TemporaryTreeStore? TreeOf(NodeId id)
+    // its node was not, and reading it as absent would give wrong results silently. With
+    // throwIfFreed false, a freed run reads as no tree: for a question about a node object that
+    // may come from another store, whose id is not this store's at all.
+    private TemporaryTreeStore? TreeOf(NodeId id, bool throwIfFreed = true)
     {
         var value = id.Value;
         if (_openTree is { } open && value >= _openTreeStart && value < _nextId)
@@ -241,6 +243,8 @@ public sealed class XdmInMemoryStore : INodeBuilder, IXdmNodeStore, PhoenixmlDb.
                 lo = mid + 1;
             else if (range.Tree.TryGetTarget(out var tree))
                 return tree;
+            else if (!throwIfFreed)
+                return null;
             else
                 throw new InvalidOperationException(
                     $"Node {value} belongs to a temporary tree that was freed: an id of it was kept without the node (xslt#516).");
@@ -251,6 +255,18 @@ public sealed class XdmInMemoryStore : INodeBuilder, IXdmNodeStore, PhoenixmlDb.
     // A node of this store or of a live temporary tree.
     private XdmNode? Lookup(NodeId id)
         => _nodes.TryGetValue(id, out var node) ? node : TreeOf(id)?.Own(id);
+
+    /// <summary>
+    /// Whether <paramref name="node"/> is the node this store holds under its id: one of its own,
+    /// or one of a temporary tree that is still alive. A node of another store gives false, also
+    /// when its id falls in the run of a tree of this store that was freed. Never throws.
+    /// </summary>
+    internal bool HoldsLive(XdmNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        var held = _nodes.TryGetValue(node.Id, out var own) ? own : TreeOf(node.Id, throwIfFreed: false)?.Own(node.Id);
+        return ReferenceEquals(held, node);
+    }
 
     // The parse ordinal of the document being parsed (ParsedDocument), or 0.
     private ulong _parseOrdinal;

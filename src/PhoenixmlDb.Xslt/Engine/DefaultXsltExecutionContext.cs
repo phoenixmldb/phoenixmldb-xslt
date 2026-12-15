@@ -5433,11 +5433,12 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
                     // constructor does (XSLT 3.0 §21.1.2): <xsl:map-entry><html>...</html> is an
                     // element. The markup itself was the value, a string, so
                     // json-node-output-method did not apply to it and `instance of node()` was
-                    // false (W3C output-0702). Text only stays the text, as before.
+                    // false (W3C output-0702). Text only gives the text node it constructed
+                    // (§11.4.2, §11.6), with the text as its string value, not the escaped buffer.
                     var written = savedScope.GetWritten();
                     value = written.Contains('<', StringComparison.Ordinal)
                         ? MarkupAndItemsToValue(written, items) ?? new ResultTreeFragment(written)
-                        : written;
+                        : MarkupAndItemsToValue(written, items) ?? written;
                 }
                 else
                 {

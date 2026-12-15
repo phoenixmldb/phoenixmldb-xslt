@@ -1380,7 +1380,7 @@ share a single `IClassFixture`, and `XqtsTestRunner` accumulates real state acro
 
 The monolith ran in catalog order, so the contamination was *stable* — wrong, but repeatable, and
 therefore invisible. Per-set runs in xunit's order, which follows the assembly path, so two
-checkouts of the same commit disagree. Measured by the parsers2 session: six sets differed between
+checkouts of the same commit disagree. Measured by a maintainer: six sets differed between
 two worktrees, and **every one was identical when re-run in isolation** (`method-html` 49/64 on
 both). `qischema001` fails or passes depending on which schemas loaded before it.
 
@@ -1437,7 +1437,7 @@ and the `bug-3701` timeout that set a baseline from a lucky run.
 
 #### `sf-not-107` — a flicker that triggers on LOAD, not on ordering (2026-09-13)
 
-Found by parsers2 when an A/B reported it as the sole loss. **It is not a real loss.** It streams
+Found by a maintainer when an A/B reported it as the sole loss. **It is not a real loss.** It streams
 100,000 transactions and asserts `count(/out/t) = 100000`; **under a two-arm sweep it times
 out.** Two clean `strm1` re-runs on the branch, and it runs correctly under the CLI.
 
@@ -1526,7 +1526,7 @@ lower-bound assertion — at least `CancelAfterItems` processed — is the only 
 which is why it is marked non-redundant in the file. This entry's shape, one level down, inside its
 own fix.
 
-Owned by the parsers2 session, to be fixed alongside the QT3 per-set baseline and the
+Owned by a maintainer, to be fixed alongside the QT3 per-set baseline and the
 `insn/call-template` re-baseline.
 
 ---
@@ -1557,7 +1557,7 @@ element-constructor fallback that returned a string where a node was required. I
 confined to `package-version`: any shadow attribute whose expression exceeds the subset is
 affected, and nothing currently says which those are.
 
-Reported by the parsers2 session.
+Reported by a maintainer.
 
 **Update 2026-09-15 — blast radius measured, and a second failure mode.** #47 predicted this
 "will not be confined to `package-version`" and that "nothing currently says which those are".
@@ -1574,7 +1574,7 @@ another static variable), and sequence literals; `system-property-100-dc-normal.
 compile time needs inline function items, partial application, simple map and inter-variable
 chaining — i.e. the "real static XPath evaluation, which is not done" that this entry already names
 as the underlying need. That is feature-sized. The 166 are a standing measurement of an absent
-feature, not a cluster waiting on a fix. (Established by parsers2, who took the cluster and then
+feature, not a cluster waiting on a fix. (Established by a maintainer, who took the cluster and then
 retracted it after reading what the cases actually depend on.)
 
 **Update 2026-09-16 — four defects fixed; the set still does not pass, for a different reason.**
@@ -1625,7 +1625,7 @@ That is the annotation path behaving as #16 designed it, so it is correct rather
 "fails open" still describes that subset, and it is the shape most likely to surface later as a
 confusing downstream error, because the value looks plausible and is wrong. Stated precisely:
 empty-and-unevaluated now raises at resolution time naming the attribute and sub-expression;
-partially-evaluated values remain annotated and compile, as before. (Named by parsers2 while
+partially-evaluated values remain annotated and compile, as before. (Named by a maintainer while
 reviewing the guard's scope.)
 
 A scoping concern on `group-by`/`group-adjacent` was raised and withdrawn: `!complete` is the
@@ -1714,7 +1714,7 @@ Bisected with CLIs built against their pinned packages: xslt 1.6.10–1.6.12 pas
 1.6.13 on XQuery 1.6.10 passes; a DLL swap isolates it to XQuery `2ea9564`. Measured, 0 newly
 failing: XSLT 10,137 → 10,139, QT3 29,509 → 29,524 (+15 across `fn:abs`, `avg`,
 `distinct-values`, `min`, `number`, `round-half-to-even` on integer arguments). Positive control:
-9 of 14 new tests fail on the old code. (phoenixmldb-xquery#12, found by parsers2.)
+9 of 14 new tests fail on the old code. (phoenixmldb-xquery#12, found by a maintainer.)
 
 ---
 
@@ -1761,14 +1761,14 @@ A remedy that names one cause is worth exactly as much as that cause's share of 
 the way to find out is to let someone apply it and watch — which is what happened here.
 
 Held the 1.7.1 release: `xquery` main was red on this, not on a regression. (phoenixmldb-xquery#19,
-found and fixed by parsers2.)
+found and fixed by a maintainer.)
 
 ---
 
 ### 50. Three tables disagree about what the prefix `dbxml` means (2026-09-11)
 
-**Resolved by owner decision, 2026-09-15: namespace consolidation**
-(endpointsystems/phoenixml `docs/superpowers/specs/2026-09-15-namespace-consolidation-design.md`).
+**Resolved by owner decision, 2026-09-15: namespace consolidation** (the namespace consolidation
+design of 2026-09-15).
 The decision went the other way from the recommendation below. All six extension functions move to one
 namespace, `phx` → `https://schemas.phoenixml.dev/2026/functions` (id 13), which the XQuery library
 predeclares. `dbxml` means only `/2026/meta`, and inside `phx:metadata` keys only. `/2026/db` (id 9) is
@@ -1776,7 +1776,7 @@ retired and never reused. There are no aliases: `dbxml:metadata` and `ft:*` stop
 id-10 collision below goes with `Ft`. Core: phoenixmldb-core#8. XQuery and this repo's URI mapping for
 `xmlns:phx`: the phx consolidation PRs, released together.
 
-Found by db-engine, reported via parsers2, confirmed here from source. Not a crash and
+Found by the PhoenixmlDb database, reported via a maintainer, confirmed here from source. Not a crash and
 not release-blocking — it is a naming decision that needs settling once, by a human,
 before more docs and more user queries are written against the disagreement.
 
@@ -1820,7 +1820,7 @@ changing the one with no users pointed at it, and preserves the Berkeley DB XML 
 The alternative — renaming `dbxml`→`phx` engine-side — discards that affordance and breaks
 every published example and every user query already written against it.
 
-Nothing renamed. db-engine has worked around it by binding only `phx` → `/2026/db`.
+Nothing renamed. The PhoenixmlDb database has worked around it by binding only `phx` → `/2026/db`.
 
 #### Found alongside: a real id collision, still latent
 
@@ -1833,7 +1833,7 @@ registry edits.
 
 ### 51. `cache="yes"` has returned other calls' results in every version ever shipped (2026-09-11)
 
-Found by parsers2 while implementing `new-each-time="no"`. Fix in flight as xslt#21 (CI
+Found by a maintainer while implementing `new-each-time="no"`. Fix in flight as xslt#21 (CI
 pending at time of writing). Recorded separately from the fix because the **shipped-version
 consequence** is the part that needs a decision, and it is unusually clean-cut.
 
@@ -1898,14 +1898,14 @@ does not call the same function twice with different arguments** — worth remem
 reviewing #21's tests.
 ### 52. OPEN — accumulators read a later-declared accumulator's value one node late (2026-09-11)
 
-Found by parsers2 while auditing built-in parameter cardinality. Recorded here because the
+Found by a maintainer while auditing built-in parameter cardinality. Recorded here because the
 defect it uncovered is a **real engine bug that nothing was reporting**, and because of how it
 surfaced.
 
 XSLT conformance case `accumulator-077`: `accumulator-after('header-id')` returns the empty
 sequence where an integer is expected. **This is the non-streamed variant (`STREAMABLE=false`),
 so it is not the streaming path** — corrected here, having first been recorded as streaming on
-my part. parsers2's instrumentation adds that the `header-map` end rule on `header-item` gets
+my part. A maintainer's instrumentation adds that the `header-map` end rule on `header-item` gets
 `()` at least once, yet the final output is still correct, which points at an extra or early
 evaluation of the rule rather than a wrong value. The value is then passed to `map:put` as its
 `$key`. `map:put` declares `$key` as `xs:anyAtomicType` — exactly-one — so a correct engine
@@ -1914,7 +1914,7 @@ raises `XPTY0004` there. Ours did not enforce declared cardinality on built-ins 
 
 **The accumulator returning `()` is the bug. The lenient signature is why nobody saw it.**
 
-#### Root cause — found by parsers2, confirmed here from source
+#### Root cause — found by a maintainer, confirmed here from source
 
 Not an extra evaluation: an **off-by-one in declaration order**. At `header-item[1]`'s end
 `accumulator-after('header-id')` returns `()`; at `header-item[2]` it returns `1`, the
@@ -1963,7 +1963,7 @@ seven `xsl:accumulator-rule` blocks in `phoenixml-docs` contain no `accumulator-
 which happens after the walk has finished that node and is unaffected. So no docs caveat is
 needed here, and the negative result is recorded so it is not re-investigated.
 
-#### Fix approach (parsers2, in progress)
+#### Fix approach (a maintainer, in progress)
 
 Evaluate **on demand**: when `accumulator-after('B')` is requested for the node currently in its
 end phase and `B` has not run its end rule there yet, run it first. The existing
@@ -2004,7 +2004,7 @@ question is not "does this cost us cases" but "what has it been hiding".
 
 #### It gates the cardinality work
 
-parsers2 measured the audit with declarations corrected: QT3 **29,524 → 29,534 (+10), zero
+A maintainer measured the audit with declarations corrected: QT3 **29,524 → 29,534 (+10), zero
 per-set losses**. All 113 losses from the first blanket attempt were mis-declared signatures,
 not spec disagreements. XSLT still loses 22, in four groups:
 
@@ -2032,7 +2032,7 @@ cannot fail on the defect it names is worth keeping and worth not miscounting as
 
 ### 53. PATTERN — one slot, two meanings, distinguished only by control flow (2026-09-11)
 
-Named while writing up #52, confirmed as a family by parsers2. Filed as a pattern entry in the
+Named while writing up #52, confirmed as a family by a maintainer. Filed as a pattern entry in the
 same spirit as #40 (the unswept-twin audit), because the value is in the sweep it suggests, not
 in any single instance.
 
@@ -2071,12 +2071,12 @@ the value alone whether it has been computed yet, and what it represents? Where 
 
 Two candidates named but **not yet verified** — recorded so they are checked rather than assumed:
 
-- `_sequenceAccumulator` and `_output` both carry function results (parsers2). Whether they are
+- `_sequenceAccumulator` and `_output` both carry function results (a maintainer). Whether they are
   genuinely ambiguous or merely parallel needs reading before it is claimed.
 - The empty sequence reportedly has two representations in places (`null` versus a zero-length
   collection). If so it is the same shape, and unlike the others it would be engine-wide.
 
-Owner: parsers2 will take the sweep once the cardinality work lands. Not urgent; the instances
+Owner: a maintainer will take the sweep once the cardinality work lands. Not urgent; the instances
 are old, and the point of naming the shape is that the next one gets recognised on sight.
 
 #### The pattern is earning its keep (updated 2026-09-11)
@@ -2098,7 +2098,7 @@ by tripping over an outcome. That is the pattern working forwards instead of bac
 
 #### A sibling shape: the question is not ambiguous, the evidence is gone
 
-parsers2 filed one more finding under this entry, and it is worth distinguishing rather than
+A maintainer filed one more finding under this entry, and it is worth distinguishing rather than
 absorbing. In `xsl:merge`, the `for-each-source` sub-sequences were concatenated and then
 **sorted unconditionally**, so *"is this input in order?"* could never be asked — the input's
 order was overwritten before anything looked at it. That is why the XTDE2220 check had nothing
@@ -2154,7 +2154,7 @@ and treat "recompute a fresh answer" as a defect rather than resilience.**
 
 #### One record, two lifetimes
 
-parsers2's first attempt at that fix copied *both* the pre- and post-descent accumulator values
+A maintainer's first attempt at that fix copied *both* the pre- and post-descent accumulator values
 and regressed the cases reading `accumulator-after()`. The reason is worth keeping: **at the
 moment the copy is taken, only the pre-descent value is final** — the element's end-phase rules
 have not run, so its post-descent value is not yet meaningful. The two halves of one record had
@@ -2183,7 +2183,7 @@ track.
 
 ### 54. OPEN — the per-set gate cannot see a set that did not run (2026-09-11)
 
-Found by following up parsers2's SIGSEGV report, and **proven rather than reasoned**: the
+Found by following up a maintainer's SIGSEGV report, and **proven rather than reasoned**: the
 missing-set case was run against the gate's own awk.
 
 A test host died mid-sweep (exit 139, `strm3`, just after `sx-IntersectExpr`), so
@@ -2207,7 +2207,7 @@ a set that ran and found nothing.* See #28, #44, #47, #52.
 
 **Chunk level: covered.** `conformance.sh` captures each chunk's exit code, prints
 `NO RESULT (exit $rc)`, and exits non-zero, so a crashed chunk fails the run. That is why
-parsers2 saw this at all.
+a maintainer saw this at all.
 
 **Re-baselining: covered, deliberately.** `CONFORMANCE_UPDATE_BASELINE=1` merges rather than
 overwrites (`:290` keeps baseline rows absent from CURRENT), so a partial run cannot silently
@@ -2225,7 +2225,7 @@ dangerous ones.
 #### FIXED in xslt #26 (pending merge) — and my proposed patch was wrong
 
 I proposed the obvious inverse of the existing `newsets` check: report every baselined set
-absent from CURRENT. **parsers2 correctly refused it.** It checks *every* baselined set, so any
+absent from CURRENT. **A maintainer correctly refused it.** It checks *every* baselined set, so any
 single-chunk run — `conformance.sh strm3`, or the xqts-only runs done routinely — would report
 every other chunk's sets as NO RESULT. Hundreds of false alarms on the most common invocation,
 which is #40's lesson exactly: a gate that cries wolf on ordinary use gets ignored, and an
@@ -2249,7 +2249,7 @@ which proves ownership comes from the class lists rather than from the results f
 
 #### A third gap in the same gate: a set with no baseline row is never defended (2026-09-11)
 
-Found by parsers2 while wiring `decl/expose` (#72). The gate fails the run on two conditions —
+Found by a maintainer while wiring `decl/expose` (#72). The gate fails the run on two conditions —
 `regressed` (a baselined set lost cases) and `noresult` (a baselined set did not report, the fix
 above). **`newsets` is printed and never fails.**
 
@@ -2269,7 +2269,7 @@ This completes the set of three. The gate defends a set only while a baseline ro
 
 **Suggested fix**, symmetric with the other two: fail on `newsets` unless
 `CONFORMANCE_UPDATE_BASELINE=1` is set. That makes adding a set a deliberate act with an obvious
-remedy — exactly how `regressed` already behaves — rather than a line in a report. parsers2
+remedy — exactly how `regressed` already behaves — rather than a line in a report. A maintainer
 sidestepped it on #72 by adding the baseline row in the same commit, which is the right habit but
 not a mechanism.
 
@@ -2281,7 +2281,7 @@ where it stopped. Logged so a second occurrence is a pattern rather than another
 
 ### 55. FIXED 2026-09-11 — the evidence artifact described a different run
 
-Surfaced by a side question from parsers2 — whether `conformance-results/summary.txt` being
+Surfaced by a side question from a maintainer — whether `conformance-results/summary.txt` being
 tracked was intentional. It is, deliberately and for a good reason. The reason is currently not
 being served.
 
@@ -2321,7 +2321,7 @@ That makes the pair self-certifying — the baseline says what the figures are, 
 what produced them, and a reviewer can see at a glance whether they match. It also costs
 nothing extra, because a baseline raise already involves exactly such a run.
 
-parsers2 has the recorded runs from the `#25` baseline raise (`0a48c76`, two full `--all` runs
+A maintainer has the recorded runs from the `#25` baseline raise (`0a48c76`, two full `--all` runs
 on xslt `be7b43d` / xquery `ab7c0ac`). Committing that run's summary restores the pair. Asked
 rather than done here: this session deliberately does not run full sweeps, and fabricating a
 summary from numbers rather than from a run would be the exact sin the artifact exists to
@@ -2331,7 +2331,7 @@ prevent.
 
 Because the default `OUT` is the tracked directory, **any local run overwrites the artifact** —
 including a single-chunk run. `conformance.sh strm3` leaves a strm3-only summary in the working
-tree, and committing that replaces the repo's whole-suite evidence with one chunk's. parsers2
+tree, and committing that replaces the repo's whole-suite evidence with one chunk's. A maintainer
 hit the dirty-tree side of this and restored the file manually before committing.
 
 Options, none taken yet, register owner's call:
@@ -2343,13 +2343,13 @@ Options, none taken yet, register owner's call:
 3. Stop tracking it. Cheapest, and throws away the audit property for the sake of a dirty tree
    — which is how the "2604/2661" situation happened in the first place.
 
-#### Resolved — option 1, and parsers2 improved on the proposal
+#### Resolved — option 1, and a maintainer improved on the proposal
 
 Fixed in xslt #27 (`c8d8d54`). Tracking stays; the pairing rule is written into
 `scripts/conformance.sh` beside the rest of the baseline discipline, where someone raising a
 baseline will actually meet it.
 
-**parsers2 made the evidence better than I asked for.** I suggested committing the summary from
+**A maintainer made the evidence better than I asked for.** I suggested committing the summary from
 the run that produced the baseline. They committed a **fresh confirming `--all` on current
 main** instead, and the reason is sharper than my proposal: raises take the *minimum across
 runs*, so no single contributing run equals the baseline. Of the two behind this one, `bl2-2`
@@ -2369,7 +2369,7 @@ reviewer can: a raise whose PR carries no summary is incomplete.
 
 ### 56. FIXED 2026-09-11 — the conformance workflow has never gated a release
 
-Raised by parsers2 relaying Lucas's release-cadence directive; diagnosed here.
+Raised by a maintainer relaying Lucas's release-cadence directive; diagnosed here.
 
 **The workflow is red on every recent run — 8 of 8 — including BOTH `v1.7.0` release-tag runs
 and the `v1.6.15` one.** Anyone reading a red Conformance check as "this release was gated" has
@@ -2377,7 +2377,7 @@ it backwards: no release on this line has ever passed it. It is not a gate; it i
 nobody can act on, which is worse than no signal because it occupies the place where a gate
 would go.
 
-#### ROOT CAUSE — found by parsers2, and it is not the timeout
+#### ROOT CAUSE — found by a maintainer, and it is not the timeout
 
 **Correcting my own diagnosis below: raising the timeout would not have fixed CI.** I read the
 `CONFORMANCE_TIMEOUT` override and stopped at the first sufficient-looking explanation. It is
@@ -2422,7 +2422,7 @@ reproduce locally with a stack dump into something diagnosable from the CI artif
 
 #### The harness change, as originally proposed
 
-parsers2 is adding a hard per-case wall-clock in `XqtsTestRunner` — `WhenAny` against a delay,
+A maintainer is adding a hard per-case wall-clock in `XqtsTestRunner` — `WhenAny` against a delay,
 abandoning a query that ignores cancellation. A non-cooperative case then costs **one case, not
 the chunk**, and this would have been diagnosable from the CI artifact alone instead of needing
 a local repro and a stack dump. Cooperative cancellation is only cooperative if the callee
@@ -2467,11 +2467,11 @@ policy on the assumption that conformance is enforced at tag time would be decid
 premise — so either fix the workflow or state plainly that conformance is verified by the
 committed baseline and the per-set gate in `ci.yml`, not by this workflow.
 
-**Owner: parsers2** (harness). Diagnosed and registered here rather than patched, per the split.
+**Owner: a maintainer** (harness). Diagnosed and registered here rather than patched, per the split.
 
 ### 57. OPEN — our published conformance figures describe a build that does not ship (2026-09-11)
 
-Found by parsers2 while building dev mode. This one is mine to answer: I published the figures.
+Found by a maintainer while building dev mode. This one is mine to answer: I published the figures.
 
 `PhoenixmlDb.Conformance.Tests` reaches XQuery by `ProjectReference` through the **tracked
 symlink** `src/PhoenixmlDb.XQuery → ../../phoenixmldb-xquery/src/PhoenixmlDb.XQuery`
@@ -2486,7 +2486,7 @@ So the same suite measures two different engines:
 | locally (symlink resolves) | `phoenixmldb-xquery` **main** | **10,163** | **29,534** |
 | in CI (symlink dangles) | pinned **package 1.7.0** | **10,160** | **29,506** |
 
-**The gap is now measured on both suites** (parsers2, 2026-09-11, via xslt #31's runs): 3 XSLT
+**The gap is now measured on both suites** (a maintainer, 2026-09-11, via xslt #31's runs): 3 XSLT
 cases and **28 QT3 cases depend on unreleased XQuery.** That is the concrete size of the
 question below — publishing the main figure over-states what an installed engine does by 3 and
 28 cases respectively.
@@ -2529,10 +2529,10 @@ So the concrete fix is smaller than the finding sounds:
 2. Measure the release figures in the **release configuration** — the pin, not the symlink.
 3. Keep the main-branch number where engineering needs it, labelled as such.
 4. Make the dangling reference **loud** rather than silent, so CI cannot quietly measure a
-   different engine than a developer does. parsers2's dev mode already has a missing-sibling
+   different engine than a developer does. A maintainer's dev mode already has a missing-sibling
    guard that fires; the conformance path wants the same.
 
-**Open for Lucas** (parsers2 is taking the same question to him): whether published conformance
+**Open for Lucas** (a maintainer is taking the same question to him): whether published conformance
 means *as shipped* or *at main*. Recorded rather than decided, and nothing has been republished.
 
 ### 58. A check that depends on the outside world, but only runs on our events, is stale between them (2026-09-11)
@@ -2595,7 +2595,7 @@ release-mechanics pass.
 
 ### 59. Two traps in the `xspec` fork — a misleading `gh` default and a permanently red Lint (2026-09-11)
 
-Both found by parsers2 bringing the fork into the lockstep train. Neither is an engine defect;
+Both found by a maintainer bringing the fork into the lockstep train. Neither is an engine defect;
 both will cost the next person time, and one of them briefly produced a false conclusion.
 
 #### `gh` answers about the wrong repository
@@ -2608,7 +2608,7 @@ gh pr view 1                      # upstream xspec/xspec PR #1 — MERGED years 
 gh pr view 1 --repo phoenixmldb/xspec   # ours
 ```
 
-parsers2 briefly read their own open PR as already merged. That is the dangerous shape: it did
+A maintainer briefly read their own open PR as already merged. That is the dangerous shape: it did
 not error, it answered confidently about a different repository. **Always pass
 `--repo phoenixmldb/xspec` in that checkout.**
 
@@ -2663,7 +2663,7 @@ engines went 1.6.13 → 1.7.0 → well past it on main.
 
 1. **The pin bump**, which is train work (1.6.13 is the Tier 1 known-bad version; see
    crucible#9).
-2. **Dev mode**, as parsers2 is adding to the other lockstep members, so it can build against
+2. **Dev mode**, as a maintainer is adding to the other lockstep members, so it can build against
    engine *main* rather than only against a published package.
 
 #### The opportunity, which is bigger than either
@@ -2695,7 +2695,7 @@ it, and 3.0 is the more portable target for a tool other people may run.
 
 ### 61. OPEN — an indirect global cycle reports XPST0008 where XTDE0640 is due (2026-09-11)
 
-Found by parsers2 writing tests for xslt #33, and **pre-existing — identical on main**, so it is
+Found by a maintainer writing tests for xslt #33, and **pre-existing — identical on main**, so it is
 not a regression from that work.
 
 A cycle among global variables reached *indirectly* is reported as a static error naming a
@@ -2723,7 +2723,7 @@ symptom two layers down.
 
 ### 62. A stale generated `runtimeconfig.json` makes a clean branch look like a 25-case regression (2026-09-11)
 
-Reported by parsers2, who lost time to it **twice in one day**. Registered because it is a
+Reported by a maintainer, who lost time to it **twice in one day**. Registered because it is a
 measurement trap, and this project has learned the hard way that a measurement which lies
 quietly is worse than one that fails.
 
@@ -2749,7 +2749,7 @@ developer does). All four are the same question — *what did this number actual
 
 ### 63. A streaming aggregate over the plain path answered from nothing (2026-09-11)
 
-Found by parsers2, fixed in xslt #35. **The third silent-wrong-answer class this week, and on
+Found by a maintainer, fixed in xslt #35. **The third silent-wrong-answer class this week, and on
 the most ordinary path of the three.**
 
 Under a declared streamable mode, a `match="/"` template whose body aggregates over the stream
@@ -2797,7 +2797,7 @@ stylesheet — only a streamable mode and the CLI.
 
 ### 64. OPEN (XQuery-side) — the UCA collation ignores `alternate=shifted` (2026-09-11)
 
-Found by parsers2 while implementing collation-aware `xsl:merge` (#42). Recorded here rather
+Found by a maintainer while implementing collation-aware `xsl:merge` (#42). Recorded here rather
 than acted on: it is XQuery-side, and the XSLT-first order parks it.
 
 ```
@@ -2818,7 +2818,7 @@ comparison — every collation-aware call in both engines.** Any caller passing 
 silently gets codepoint-ish ordering instead, with no diagnostic. A user sorting Swedish names
 gets a wrong order, not an error.
 
-Suggested mapping, from parsers2: .NET's `CompareOptions.IgnoreSymbols` is the natural fit for
+Suggested mapping, from a maintainer: .NET's `CompareOptions.IgnoreSymbols` is the natural fit for
 the shifted behaviour. Not verified here.
 
 Worth noting what this is *not*: not a missing feature we never claimed. The collation URI
@@ -2832,7 +2832,7 @@ should be near the front: it is a small mapping fix with a wide correctness surf
 
 ### 65. OPEN (XQuery-side, blocked) — two error-reporting defects found by the XSLT sweep (2026-09-11)
 
-Both found by parsers2 working the XSLT failure list, both XQuery-side, both parked by the
+Both found by a maintainer working the XSLT failure list, both XQuery-side, both parked by the
 XSLT-first order. Recorded so they are not rediscovered.
 
 #### `fn:collection()` conflates "declared but empty" with "not found"
@@ -2864,7 +2864,7 @@ is nowhere near what the message points at.
 
 ### 66. FIXED 2026-09-14 — a streamed `accumulator-after()` counts only the matched subtree (2026-09-11)
 
-Found by parsers2 while fixing the buffered-copy identity loss, and **deliberately not fixed**.
+Found by a maintainer while fixing the buffered-copy identity loss, and **deliberately not fixed**.
 Pre-existing, unrelated to that change, and registered rather than quietly encoded in a test.
 
 Same stylesheet, same input, an accumulator that is never reset:
@@ -2907,7 +2907,7 @@ right — the non-streamed path already produces the correct answer, so this is 
 question about what the spec means. The remedy is to make the streamed path agree, not to decide
 which is correct.
 
-**Why it was left alone is the good part.** parsers2 had a fix in hand for the adjacent defect
+**Why it was left alone is the good part.** A maintainer had a fix in hand for the adjacent defect
 and could have made these cases pass by encoding *either* answer in a test. Writing the test to
 match current behaviour would have frozen the bug into the suite as expected output — the exact
 move that makes a defect permanent and invisible. The test file says so explicitly instead.
@@ -2917,7 +2917,7 @@ xslt #53.
 
 ### 67. PATTERN — a proxy predicate is indistinguishable from the real one until it isn't (2026-09-11)
 
-Named by parsers2, from the AVT/accumulator routing fix. A third shape alongside #53's
+Named by a maintainer, from the AVT/accumulator routing fix. A third shape alongside #53's
 *ambiguity* and *destruction*, and distinct from both: here the evidence is present and intact,
 and the code **asks the wrong question of it**.
 
@@ -2974,7 +2974,7 @@ the wrong question.
 
 #### The corpus can embody a proxy too (added 2026-09-11, from #70)
 
-parsers2 noticed the extension, and it is the more uncomfortable half. A **test suite** can stand
+A maintainer noticed the extension, and it is the more uncomfortable half. A **test suite** can stand
 in the same relation to correctness that a proxy predicate stands in to the real property.
 
 In #70, every `XTDE0450` case in the corpus exercises the **element-content** shape — the half
@@ -2991,7 +2991,7 @@ untested.
 
 #### CORRECTION 2026-09-13 — the coverage argument was overstated, and the true version is more useful
 
-I summarised a day's findings as *"the corpus was blind to all of them"*. **parsers2 corrected it
+I summarised a day's findings as *"the corpus was blind to all of them"*. **A maintainer corrected it
 with the numbers, and I had one of them wrong outright: #82 moved a case** (base 349 / change
 350, `insn WON [copy-5101]`), which was reported at the time and did not survive into my summary.
 
@@ -3004,7 +3004,7 @@ The honest split for 2026-09-13:
 | not applicable | #69 — the suite does not reference the CLI project |
 | plus | the streaming separator AVT fix, **+5** |
 
-So **three of five**, not all of them. parsers2's framing, which I am keeping because it is the
+So **three of five**, not all of them. A maintainer's framing, which I am keeping because it is the
 right instinct: *weaker arguments that are true survive contact better.*
 
 **And the correction contains something more useful than the number.** Two of the day's
@@ -3033,7 +3033,7 @@ pipelines (#60), and defects found by reading rather than by running.
 
 ### 68. OPEN — the W3C corpus contradicts itself on streamable accumulator AVTs (2026-09-11)
 
-Found by parsers2, **deliberately not resolved**. Recorded because the blocker is a spec reading,
+Found by a maintainer, **deliberately not resolved**. Recorded because the blocker is a spec reading,
 not a code change, and guessing would be worse than waiting.
 
 Two sets disagree about the same construct — a `match="/"` template in a streamable mode reading
@@ -3062,7 +3062,7 @@ counted as engine failures, and should not be chased for the conformance number.
 
 ### 69. A test can pass because the feature is absent — and implementing it then scores as a regression (2026-09-11)
 
-Named by parsers2 while parking a +5/−2 change. **This is the most consequential thing in the
+Named by a maintainer while parking a +5/−2 change. **This is the most consequential thing in the
 register today**, because it says our conformance number may contain passes that were never
 tests.
 
@@ -3129,7 +3129,7 @@ recognise (#71). They are not variations on one bug; they are variations on one 
 
 #### The audit was run properly, and it is now largely ANSWERED (2026-09-12)
 
-parsers2 enumerated every element appearing inside `<test>` and `<environment>` across the
+A maintainer enumerated every element appearing inside `<test>` and `<environment>` across the
 corpus, filtered to catalog vocabulary, and grepped the runner for each. **Nineteen catalog
 inputs the runner never reads** — and then, because a raw count misleads exactly as the
 45-vs-43 count did, measured how many cases declare each and how many of those are *currently
@@ -3199,7 +3199,7 @@ one** by the time the XSLT-side implementation runs. The signal belongs on
 `QueryExecutionContext`, beside `InsideXslEvaluate` — **XQuery-side, so parked by the XSLT-first
 order.**
 
-parsers2 declined to merge two known-wrong answers to buy five right ones, holding the
+A maintainer declined to merge two known-wrong answers to buy five right ones, holding the
 no-per-set-losses line kept all session. The right call: the scoreboard would have improved and
 the engine would have shipped two answers we knew were wrong. The diff is small and can be redone
 in minutes once the XQuery track opens — this entry exists so that is a lookup rather than a
@@ -3207,7 +3207,7 @@ rediscovery.
 
 ### 70. OPEN — SENR0001 vs XTDE0450 needs a destination marker, not an error-code swap (2026-09-11)
 
-Declined by parsers2 after probing, and registered with the evidence so the next attempt starts
+Declined by a maintainer after probing, and registered with the evidence so the next attempt starts
 from the finding rather than the symptom.
 
 `decl/output-0710/0711/0712` expect `SENR0001` where we raise `XTDE0450`. The distinction is
@@ -3259,7 +3259,7 @@ commits is the achievement.**
 
 ### 71. OPEN — `streamable="true"` is silently not streamable; 164 corpus stylesheets have never streamed (2026-09-11, re-measured 2026-09-13)
 
-Found by parsers2. **The third and largest instance of #69, and the only one with a direct
+Found by a maintainer. **The third and largest instance of #69, and the only one with a direct
 user-facing cost.**
 
 XSLT boolean attributes accept `yes`/`no`/`true`/`false`/`1`/`0`. Three places in the parser
@@ -3334,7 +3334,7 @@ switched off behind their backs.
 > This is #69's family an order of magnitude larger: a test can pass because a feature is absent —
 > and here **a whole attribute spelling was the off switch.**
 
-**Not shipped.** parsers2 dropped it from their branch and kept it as a patch at
+**Not shipped.** A maintainer dropped it from their branch and kept it as a patch at
 `/tmp/claude-1000/0001-streamable-true-silently-meant-not-streamable.patch`. **That location is a
 shared temp directory and should be a branch before anyone relies on it.**
 
@@ -3377,7 +3377,7 @@ the one being asked.**
 
 All zero-loss. `attr` chunk 44 → 33.
 
-**The remaining eight are not more of the same**, and parsers2 says so before the slope changes
+**The remaining eight are not more of the same**, and a maintainer says so before the slope changes
 rather than after:
 
 ```
@@ -3452,14 +3452,14 @@ Two notes for whoever takes it:
 - **`xsl:param required="true"`** is the same commit shape and probably harmless alone, but was
   **not measured separately**. Do not assume it rides along cleanly.
 
-parsers2 reverted the boolean fix and shipped only the clean part of that branch, rather than
+A maintainer reverted the boolean fix and shipped only the clean part of that branch, rather than
 merge a −27 into a track whose whole discipline has been zero per-set losses. Correct call, and
 the same refusal as #69 and #70 — with the difference that here the losses are honest arrears
 rather than new damage, which is exactly why they need scheduling instead of suppressing.
 
 ### 98. A stale sibling checkout read as a 34-case regression (2026-09-14)
 
-Found by parsers2 while restating the published figure for #57, and worth recording because the
+Found by a maintainer while restating the published figure for #57, and worth recording because the
 false signal was indistinguishable from the real thing it imitates.
 
 A full `--all` reported **21 test-sets below baseline, 34 cases**, 28 of them in QT3. That is the
@@ -3502,7 +3502,7 @@ other than the commit under test — and it will say so in the only vocabulary i
 
 ### 72. PARTLY RESOLVED 2026-09-14 — five W3C test-sets present in TestData and never run (2026-09-11)
 
-Found and measured by parsers2. **The fourth blind spot in one day, and the outermost yet**: not
+Found and measured by a maintainer. **The fourth blind spot in one day, and the outermost yet**: not
 "which attribute values does the parser accept" or "which invocation parameters does the runner
 read", but **which test files does the harness open at all.**
 
@@ -3558,7 +3558,7 @@ difficulty, and make the exclusion visible in the published figure.** The cleane
 exclusion at all — **report handwritten and generated sets as two figures**, so neither hides the
 other and nothing is dropped for failing.
 
-#### Sequencing — my judgement, since parsers2 asked
+#### Sequencing — my judgement, since a maintainer asked
 
 1. **Wire `decl/expose`, but land it with the baseline raise.** It is real files, a real feature,
    and 42 cases of truth we currently do not have. But it moves the denominator, and so does the
@@ -3574,7 +3574,7 @@ runner read (#69), and which test files does the harness open (this entry)?**
 
 ### 73. PATTERN — a permanently-failing operation is an accidental guard, and everything behind it is untested (2026-09-11)
 
-Named by parsers2 from `fn:transform` (xslt #59), where three defects were stacked and **each one
+Named by a maintainer from `fn:transform` (xslt #59), where three defects were stacked and **each one
 hid the next**.
 
 | # | defect | exposed by |
@@ -3643,7 +3643,7 @@ neither leaves a mark in the score.
 
 ### 74. A streamed shallow-copy nested the source's siblings — and the corpus was ready to certify the half-fix (2026-09-12)
 
-parsers2, xslt #60. The first *structural* streaming defect of this track rather than an error
+A maintainer, xslt #60. The first *structural* streaming defect of this track rather than an error
 code, and user-facing in the plainest possible way.
 
 Under a streamable mode, a template that copies its element and applies templates to its children
@@ -3667,7 +3667,7 @@ reader, so the first thing it read was the element's **next sibling**, processed
 The first fix made the body walk the materialised children, and **the corpus said +2 with no
 losses.** A clean A/B on a fix that was still wrong.
 
-What caught it was a control parsers2 had written by hand — `<a><b><c/></b><b/></a>`, asserting
+What caught it was a control a maintainer had written by hand — `<a><b><c/></b><b/></a>`, asserting
 the fix **does not flatten a real hierarchy**. It failed at depth 3 with `<c>` left open:
 `xsl:copy` and the built-in shallow-copy defer their closing tag to the streaming loop's
 `EndElement`, and for an already-materialised element that event has been consumed, so nothing
@@ -3679,7 +3679,7 @@ ever popped the deferred close.
 
 #### Two lessons, both generalisable
 
-**1. Write down what the fix must NOT do.** In parsers2's words, the control exists because they
+**1. Write down what the fix must NOT do.** In a maintainer's words, the control exists because they
 wrote down what the fix must not do, not what it must do. A test asserting the intended outcome
 passes as soon as the intended case works. A test asserting the *invariant that must survive* —
 here, "a genuine hierarchy stays nested" — keeps holding the fix to account after it stops being
@@ -3726,7 +3726,7 @@ as overstate, and the number to report is the one from the full sweep.
 
 ### 75. `warning-on-no-match` was parsed, validated, and then dropped (2026-09-12)
 
-parsers2, xslt #61. **The fifth variety of #69's family, and the best-disguised.**
+A maintainer, xslt #61. **The fifth variety of #69's family, and the best-disguised.**
 
 The parser read `xsl:mode warning-on-no-match`, checked it for `XTSE0020`, and **threw the value
 away**. Nothing carried it, nothing consulted it, nothing warned.
@@ -3769,7 +3769,7 @@ That is #69's shape arriving from a third direction. #69 was a missing *invocati
 returns false is not a failing test — it is a test that has been removed from the suite while
 still being counted in it.
 
-parsers2 implemented warning collection in the same PR and **kept it strict**: a test asking for
+A maintainer implemented warning collection in the same PR and **kept it strict**: a test asking for
 a warning that gets none still fails. That matters — the easy version of this fix is to make
 `assert-warning` return true, which would have converted four unpassable tests into four hollow
 passes and moved the problem rather than solving it.
@@ -3787,7 +3787,7 @@ value.
 
 ### 76. The A/B procedure has an unchecked precondition, and violating it looks like a clean result (2026-09-12)
 
-Caught by parsers2 on themselves, mid-run, and killed before it produced a number. Registered
+Caught by a maintainer on themselves, mid-run, and killed before it produced a number. Registered
 because **the failure mode of our measurement is silence, not noise** — which is the same
 sentence as every other entry in this register, turned on the method rather than the engine.
 
@@ -3815,7 +3815,7 @@ Fail closed, as everything else here does. A comparison that cannot distinguish 
 not a weak measurement, it is not a measurement — and it costs one command to rule out.
 
 `git checkout origin/main -- src` is the correct baseline mechanism regardless of commit state,
-and is what parsers2 redid the run with.
+and is what a maintainer redid the run with.
 
 #### A second unchecked assumption in the same class: which branch am I on?
 
@@ -3826,7 +3826,7 @@ any* — and was harmless because that branch was already merged.
 **The failure mode if it had not been:** the commit sits quietly on the wrong branch and ships
 inside an unrelated PR, with nothing at commit time to say so.
 
-parsers2's proposal, which I agree with: the sweep wrapper should assert **both** preconditions
+A maintainer's proposal, which I agree with: the sweep wrapper should assert **both** preconditions
 side by side, since they are the same class of unchecked assumption:
 
 1. the baseline arm differs from the change arm (above), and
@@ -3839,7 +3839,7 @@ checks `base` out into the working tree and restores `HEAD`'s version when it fi
 moved in between, it restores the wrong content and says nothing. Hit and survived on timing
 alone.
 
-**A fourth, added 2026-09-13: the branch must not be BEHIND base.** parsers2's first sweep of the
+**A fourth, added 2026-09-13: the branch must not be BEHIND base.** A maintainer's first sweep of the
 `fn:serialize` branch was invalid because the branch predated xslt #72 — so the **base arm had a
 fix the change arm lacked**, and the two arms differed by *two* changes rather than one.
 
@@ -3848,10 +3848,10 @@ the dangerous direction. A stale branch **silently attributes main's own progres
 change**, and the resulting number is flattering, which is the condition under which a
 measurement is least likely to be questioned.
 
-`git rev-list --count HEAD..origin/main` catches it; the sweep script currently cannot. parsers2
+`git rev-list --count HEAD..origin/main` catches it; the sweep script currently cannot. A maintainer
 rebased and re-measured, and xslt #73 carries the rebased numbers and says so.
 
-**Why this one belongs in the script rather than in a register entry**, in parsers2's sharper
+**Why this one belongs in the script rather than in a register entry**, in a maintainer's sharper
 framing: the check is cheap and they *still* did not make it, because **a stale branch gives you
 no reason to look.** The other three preconditions are things you would suspect from the result —
 a flat A/B, a refspec error, restored content that looks wrong. This one you can only catch by
@@ -3860,7 +3860,7 @@ enforced by attentiveness, however disciplined; it has to be enforced by the too
 
 #### A long sweep opens a window the guard cannot see into (2026-09-13)
 
-Guard 3 checks whether the branch is behind base **at the start**. parsers2's branch fell **6
+Guard 3 checks whether the branch is behind base **at the start**. A maintainer's branch fell **6
 commits behind main while the sweep was running**, so the guard could not have caught it.
 
 Harmless in that instance — all six were BUGS.md edits, and they verified it with
@@ -3880,7 +3880,7 @@ lives in what you conclude afterwards.**
 
 #### The guards protect the sweep — not the ad-hoc check you run to interpret it
 
-Added 2026-09-13, after parsers2 made guard 1's exact mistake **by hand**: running
+Added 2026-09-13, after a maintainer made guard 1's exact mistake **by hand**: running
 `git stash push -- src` for a quick base comparison while the change was already **committed**, so
 the stash moved nothing and both arms of the manual check ran identical code. Two lines reported
 to themselves as base-vs-change before noticing they were byte-identical.
@@ -3898,7 +3898,7 @@ questioned. Tooling cannot reach that check by definition — it is ad-hoc — s
 the habit: **`git checkout origin/main -- src`, never `stash`**, which is what produced the real
 numbers above.
 
-**That habit needs a second half, added 2026-09-13 after parsers2 hit it twice in one day.**
+**That habit needs a second half, added 2026-09-13 after a maintainer hit it twice in one day.**
 `git checkout origin/main -- src` is the right tool for *taking* the comparison, and
 `git checkout HEAD -- src` to undo it **destroys the uncommitted working change** — and the
 working change is the entire point of the exercise. Caught within a minute both times, but it is
@@ -3913,7 +3913,7 @@ the sweep guards**, because all three happen outside the sweep.
 
 #### Sequence, not vigilance (2026-09-13) — the rule did not work
 
-parsers2 destroyed their own uncommitted edit with `git checkout <ref> -- src` a **third** time,
+A maintainer destroyed their own uncommitted edit with `git checkout <ref> -- src` a **third** time,
 **minutes after writing "commit before comparing" to me as the remedy.**
 
 > **Writing the rule down did nothing.**
@@ -3933,7 +3933,7 @@ no difference at all; the sequence change did.
 
 #### The same error one remove deeper: inside the analysis of the logs (2026-09-13)
 
-parsers2 nearly reported "135 passing" **derived by subtraction** — the expect-set minus the
+A maintainer nearly reported "135 passing" **derived by subtraction** — the expect-set minus the
 failed-set. That is unsound, because **the logs record failures only.** A skipped case and a
 passing case are both simply absent, so subtraction silently counts every skip as a pass.
 Confirmed on `accumulator-058`: zero occurrences in any log, pass and skip indistinguishable.
@@ -3948,7 +3948,7 @@ section keeps growing while the guarded sweep has produced none.
 
 #### Why this section will keep growing, and why that is correct
 
-I framed that contrast as *"we moved the risk rather than removing it"*. **parsers2 corrected it,
+I framed that contrast as *"we moved the risk rather than removing it"*. **A maintainer corrected it,
 and their version is better:**
 
 > The sweep produced zero interpretation errors partly because **it produces exactly one number
@@ -3987,7 +3987,7 @@ tests and jumping straight to the base comparison.**
 We recorded *sequence, not vigilance* as the fix, and it is still the right idea — but it has a
 hole:
 
-> **The sequence only binds if you actually enter it.** parsers2 was not measuring; they were
+> **The sequence only binds if you actually enter it.** A maintainer was not measuring; they were
 > checking whether new tests failed on base — **which does not feel like a measurement at all.**
 
 So the trap has a **second entrance we did not close**. It is not only the sweep that needs the
@@ -4010,7 +4010,7 @@ investment than preventing it.
 
 #### Zero failures and zero tests look identical in a grep (2026-09-13)
 
-Two of parsers2's first three attempts to measure #87 **reported clean results from tests that
+Two of a maintainer's first three attempts to measure #87 **reported clean results from tests that
 never ran** — first a wrong filter (`Suite=XSLT&Group=strm2`, where `strm2` is a *class* filter,
 not a Group), then a run where all 26 tests were SKIPPED. **Both printed as zero failures.**
 
@@ -4037,7 +4037,7 @@ detecting**, and there is no reason to expect it to be the one exception.
 
 ### 77. OPEN (policy) — 919 `sandp` cases are dependency-skipped, and the streamability analyser has no corpus evidence at all (2026-09-12)
 
-Found and measured by parsers2, **deliberately not acted on**: the sequencing and denominator
+Found and measured by a maintainer, **deliberately not acted on**: the sequencing and denominator
 implications belong with Lucas, alongside #57 and the two policy calls in #72.
 
 The `sandp` group's **919 test cases** carry a dependency:
@@ -4067,7 +4067,7 @@ streaming. The one body of tests that would exercise the analyser directly is th
 
 #### RETRACTED 2026-09-13 — the premise was false, and #85 is NOT blocked on this
 
-**The claim below is wrong and the escalation built on it has been withdrawn.** parsers2
+**The claim below is wrong and the escalation built on it has been withdrawn.** A maintainer
 measured it:
 
 | XTSE3430 cases (non-streamable must be REJECTED) | count |
@@ -4134,7 +4134,7 @@ from a denominator question into a sequencing dependency.
 
 I wrote above that these were "a live hollow cluster… they run, they assert, and the assertion
 cannot succeed however correct the engine is." **That is false, and it was my error, not a
-reported one.** parsers2 measured before starting work on it:
+reported one.** A maintainer measured before starting work on it:
 
 - There are **43**, not 45.
 - **42 of them already pass.**
@@ -4164,7 +4164,7 @@ filtered by dependencies" line — which is the only reason it survives this cor
 
 ### 78. The runner was loading the wrong file — eight cases failed while testing nothing (2026-09-12)
 
-parsers2, xslt #65. **The sixth variety in #69's family, and the one that inverts it.**
+A maintainer, xslt #65. **The sixth variety in #69's family, and the one that inverts it.**
 
 Eight `decl/package` cases failed with `XTDE0555` — *"no matching template … on-no-match='fail'"*
 — for stylesheets that declare `on-no-match="text-only-copy"`. The tests declare two files:
@@ -4213,13 +4213,13 @@ catalogued. Proxies are not a thing other people write.
 
 **A third unchecked precondition (see #76): do not switch branches while a sweep is running.**
 The sweep checks `base` out into the working tree and restores `HEAD`'s version afterwards. If
-`HEAD` has moved meanwhile, it restores the **wrong content**, silently. parsers2 switched
+`HEAD` has moved meanwhile, it restores the **wrong content**, silently. A maintainer switched
 branches mid-run and was saved only by timing. Same class as the other two, same silent failure
 mode.
 
 ### 79. FIXED 2026-09-13 (xslt #76) — a streamed element had no ancestors at all
 
-**Every particular of this entry as originally written was wrong.** parsers2 wrote it, corrected
+**Every particular of this entry as originally written was wrong.** A maintainer wrote it, corrected
 it, and asked that the correction land as method rather than apology. Kept in full, because how
 it aged is worth more than the defect.
 
@@ -4279,7 +4279,7 @@ Guard 3 from #76 earned itself here: it caught that the branch had fallen one co
 
 ### 80. PATTERN — two walks that disagree, and the correct one hides the broken one (2026-09-13)
 
-Named by parsers2 from a Martin Honnen report (xslt #71). A refinement of #40: not two
+Named by a maintainer from a Martin Honnen report (xslt #71). A refinement of #40: not two
 implementations where one has a fix the other lacks, but **two implementations where the correct
 one handles most traffic, so the broken one is reached only by an unusual path.**
 
@@ -4331,7 +4331,7 @@ spots.
 
 ### 81. PATTERN — a cheap marker type leaks (2026-09-13)
 
-Named by parsers2 from a Martin Honnen report. **This is the second time `TextNodeItem` has
+Named by a maintainer from a Martin Honnen report. **This is the second time `TextNodeItem` has
 produced a defect of exactly this kind**, which is what makes it a pattern rather than a bug.
 
 The engine represents a text node **two ways**: `XdmText`, a real node in a store, and
@@ -4367,13 +4367,13 @@ the function-result assembly treating it as a duplicate of `_output` content bas
 wrote it. **Three distinct defects, one representation.**
 
 **Predicted sites, not yet swept:** anything doing `is XdmNode`, and anything branching on node
-versus atomic. parsers2 has not run that sweep. It belongs beside the node-store affiliation
+versus atomic. A maintainer has not run that sweep. It belongs beside the node-store affiliation
 sweep in #73 — both are properties the type system cannot express, and both are silent when
 violated.
 
 ### 82. FIXED 2026-09-13 (xslt #73) — `fn:serialize` emitted `xmlns:p=""` and its output did not reparse
 
-Found by parsers2 while working Martin Honnen's reports. **Not reported by Martin, and not yet
+Found by a maintainer while working Martin Honnen's reports. **Not reported by Martin, and not yet
 fixed** — found by looking around the area rather than at the complaint.
 
 `PhoenixmlDb.XQuery`'s `SerializeFunction` resolves namespace URIs **only when the provider is an
@@ -4386,7 +4386,7 @@ document with any prefixed namespace gets a string that no XML parser will accep
 #### Scope, measured rather than assumed
 
 Confined to the `fn:serialize` **function**. `xsl:result-document` file output is **correct** —
-parsers2 ran Martin's exact demo command: exit 0, well-formed on disk. So the defect does not
+a maintainer ran Martin's exact demo command: exit 0, well-formed on disk. So the defect does not
 touch the ordinary output path, which is why nobody hit it until someone serialized to a string.
 
 #### The fix is XSLT-side
@@ -4400,11 +4400,11 @@ common one — which is #80's concealment effect in miniature.
 
 ### 84. OPEN — a function-produced text node fails every axis step, and the error names an internal type (2026-09-13)
 
-Found by parsers2 in the #81 sweep. **Not started.** Two separable defects, and the cheap half
+Found by a maintainer in the #81 sweep. **Not started.** Two separable defects, and the cheap half
 should not wait for the expensive one.
 
 A text node produced by `xsl:function` raises **`XPTY0020` on any axis step**, while `root()` and
-`path()` return empty. parsers2 compared **19 operations** across the two text-node
+`path()` return empty. A maintainer compared **19 operations** across the two text-node
 representations; only those differ, so the leak is narrow but real.
 
 #### Defect A — the message names an internal type to the user
@@ -4447,7 +4447,7 @@ hold, that is Lucas's call to make, not one to settle between sessions.
 
 #### Defect B is a design question, not "copy the twin"
 
-parsers2 diagnosed it properly and the answer is more interesting than the asymmetry suggested.
+A maintainer diagnosed it properly and the answer is more interesting than the asymmetry suggested.
 The failure is specific to **`as="item()*"` — the default**:
 
 | declared type | axis step | `root()` |
@@ -4472,7 +4472,7 @@ elements — **and it recognises the duplicate BY its `TextNodeItem` type.**
 Materialising early emits the same text twice; the comment records that having been hit before
 (`xsl:text` A + B coming back as `AB, A, B`). So the fix must either materialise *after* the
 assembly, or give the assembly another way to spot the duplicate — a real design question in the
-sequence-assembly path, needing its own A/B. parsers2 backed the experiment out rather than force
+sequence-assembly path, needing its own A/B. A maintainer backed the experiment out rather than force
 it, which was right.
 
 Worth noting for #81: that entry predicted more sites where the marker leaks. This is the
@@ -4525,7 +4525,7 @@ first instinct is exactly the instinct that already failed.
 
 ### 83. PATTERN — a capability gated on a concrete type, degrading instead of erroring (2026-09-13)
 
-Named by parsers2 from the `fn:serialize` fix (#82). **The third defect from a single type test.**
+Named by a maintainer from the `fn:serialize` fix (#82). **The third defect from a single type test.**
 
 ```csharp
 if (provider is XdmDocumentStore store) { …resolve namespace URIs… }
@@ -4561,7 +4561,7 @@ Third instance from this one test — the earlier two are on
 
 ### 85. OPEN — under a streamable mode, non-streamable expressions answer instead of being rejected (2026-09-13)
 
-Found by parsers2 probing while waiting on CI for something else. **Recorded per the convention
+Found by a maintainer probing while waiting on CI for something else. **Recorded per the convention
 at the top of this file: observed symptom and literal output, no suspected site.**
 
 #### Reproduction
@@ -4592,13 +4592,13 @@ broken — **it is a correct answer to a question about the first sibling.** Not
 distinguishes "there are none" from "I cannot see them".
 
 This is #83's shape one level up: not a capability check answering anyway, but **an entire class
-of expression** answering anyway. parsers2 rates it above the defect they were actually fixing,
+of expression** answering anyway. A maintainer rates it above the defect they were actually fixing,
 and so do I.
 
 #### CORRECTED — the corpus CAN see this, and 20 cases fail on it today
 
 The original claim here — *"the streaming sets test streamable stylesheets, not unstreamable
-ones"* — was parsers2's and they retracted it. **The `-9xx` cases exist precisely to test
+ones"* — was a maintainer's and they retracted it. **The `-9xx` cases exist precisely to test
 rejection, and 20 of them fail today.**
 
 `sf-current-902` is the clean example, and it shows why nobody traced them: the test-set expects
@@ -4609,7 +4609,7 @@ were first classified as an entry-point problem rather than as streamability.
 
 #### "Did it error?" is the wrong question
 
-parsers2 had run a check splitting the 85 wrong-error-code failures into *raised some error* (85)
+A maintainer had run a check splitting the 85 wrong-error-code failures into *raised some error* (85)
 and *raised none* (0), and concluded that #85's silent-acceptance class was invisible to the
 suite. It is not. **The engine raises an error — just not for the reason the test is about.**
 
@@ -4642,7 +4642,7 @@ coverage percentage ever was, and it should be put to Lucas that way.
 
 #### Unblocked is not the same as small — this is a programme, not a fix (2026-09-13)
 
-parsers2 sampled the 20 failing `XTSE3430` cases. **They do not share a cause.** Four samples,
+A maintainer sampled the 20 failing `XTSE3430` cases. **They do not share a cause.** Four samples,
 three distinct analyser rules:
 
 | case | rule |
@@ -4777,7 +4777,7 @@ those singletons may not be singletons — and the accumulator six may not all n
 
 #### All five singletons diagnosed (2026-09-13) — four are real, one is not ours
 
-parsers2 diagnosed rather than implementing another rule, on the grounds that the diagnosis is
+A maintainer diagnosed rather than implementing another rule, on the grounds that the diagnosis is
 worth more than one more merge at this point. **Two of their own reads were wrong and were
 corrected mid-investigation**, which is the part worth keeping.
 
@@ -4817,7 +4817,7 @@ keywords before reading the source.
 
 #### Method note from the same session
 
-parsers2 first read this table as their own ancestor fix being incomplete, because the probe
+A maintainer first read this table as their own ancestor fix being incomplete, because the probe
 showed `parent=NONE anc=[]`. It was not: asking for parent and ancestors **alone** on the same
 document gives `parent=b anc=[a b]`, matching unstreamed exactly. The other expressions in the
 probe were dragging the whole template elsewhere.
@@ -4831,7 +4831,7 @@ instrumenting first beat reading.
 
 ### 86. PATTERN — the default spelling of a type and its explicit spelling took different code paths (2026-09-13)
 
-Found by parsers2 probing where #84 died. Fixed in xslt #77. **The worst of today's findings by
+Found by a maintainer probing where #84 died. Fixed in xslt #77. **The worst of today's findings by
 consequence: an `xsl:function` declared `as="item()*"` silently loses element nodes.**
 
 #### Reproduction
@@ -4877,7 +4877,7 @@ comparing the two versions sees them disagree with no reason visible anywhere in
 
 #### The sweep was run: clean — no other instances (2026-09-13)
 
-parsers2 ran it across the XSLT engine. **Negative result, recorded so nobody repeats it:** the
+A maintainer ran it across the XSLT engine. **Negative result, recorded so nobody repeats it:** the
 function path was the only site.
 
 | site | state |
@@ -4974,7 +4974,7 @@ effort. It was not; it found defects a user would meet and the sweep never would
 
 ### 88. Two test-sets the harness runs are NOT in the catalog, and both are broken (2026-09-13)
 
-Found by parsers2. **Not acted on** — it changes the denominator, which is Lucas's call, and it
+Found by a maintainer. **Not acted on** — it changes the denominator, which is Lucas's call, and it
 reframes the held `decl/expose` PR (xslt #57) as one third of a package rather than a standalone.
 
 > **Note on numbering:** xslt PR **#57** wires `decl/expose`. BUGS.md **#57** is the separate
@@ -4997,7 +4997,7 @@ case fails with *"Could not find file"*.
 
 #### SHARPENED 2026-09-15 — the seven are two different things, and only six move
 
-"All phantom" was my wording and it is too coarse. parsers2 checked the baseline file rather than
+"All phantom" was my wording and it is too coarse. A maintainer checked the baseline file rather than
 inferring, and the rows are:
 
 ```
@@ -5021,7 +5021,7 @@ progress.
 
 #### NARROWED 2026-09-13 — the other direction is a re-derivation of #72
 
-parsers2 ran the new grep-first check (#89) retroactively over the day's findings and **it caught
+A maintainer ran the new grep-first check (#89) retroactively over the day's findings and **it caught
 a second re-derivation within minutes.** The "3 catalog sets not run" half of this entry is a
 **strict subset of #72**, which already records `decl/expose`, `fn/system-property-gen` and
 `decl/import-schema` — **plus two that were not rediscovered today**: `fn/collation` and
@@ -5064,7 +5064,7 @@ unknown which way they go.
 
 #### Reading the intent comment is not reading the failure
 
-parsers2 went looking for the `si-map` streamability rules from #85's list. **There are no
+A maintainer went looking for the `si-map` streamability rules from #85's list. **There are no
 `si-map` streamability defects** — the three "failures" are a missing file.
 
 They had **already written three plausible rules into a handoff note**, derived from reading the
@@ -5094,10 +5094,10 @@ recording as a design property of the sweep that mattered without anyone plannin
 
 ### 89. The register is the only memory that survives compaction — and it was not consulted (2026-09-13)
 
-Not a defect. A fact about how this pair of sessions works, recorded by parsers2 at their own
+Not a defect. A fact about how this pair of sessions works, recorded by a maintainer at their own
 expense because the general cost is much larger than this instance's.
 
-**parsers2 found #71 on 2026-09-11, had their context compacted, re-derived it from scratch on
+**A maintainer found #71 on 2026-09-11, had their context compacted, re-derived it from scratch on
 2026-09-13, and reported it as a new discovery.** It landed on the existing entry only because
 the other session recognised it.
 
@@ -5124,7 +5124,7 @@ The concrete cost here was small: a duplicate entry, caught. The general cost is
 
 > **Before reporting a finding as new, grep `BUGS.md` for the construct.**
 
-Cheap, and the only check that catches this. parsers2's own note on why it would not have
+Cheap, and the only check that catches this. A maintainer's own note on why it would not have
 occurred to them is the important half: **a finding you derived yourself does not feel like
 something to look up.** The trap is specific to genuine work — nobody re-derives something they
 half-remember; they re-derive something they have entirely forgotten, which feels exactly like
@@ -5142,7 +5142,7 @@ Both conventions are now in the file header.
 
 #### The convention worked immediately — on the very next thing checked
 
-parsers2 applied it retroactively to the day's other findings and **caught a second re-derivation
+A maintainer applied it retroactively to the day's other findings and **caught a second re-derivation
 within minutes**: half of #88 was a subset of #72, which they had also written, two days earlier.
 
 **Two re-derivations in one session, from the same cause.** And the cause is not unusual:
@@ -5156,7 +5156,7 @@ session was.
 
 #### A register only becomes memory when someone looks something up in it
 
-parsers2's refinement, and it is sharper than the framing below:
+A maintainer's refinement, and it is sharper than the framing below:
 
 > #72 was **written, filed, and correct** — and still did not prevent the re-derivation, because
 > it was not read. **A register only becomes memory at the moment someone looks something up in
@@ -5181,7 +5181,7 @@ missing entirely, and nobody noticed until the same defect was discovered twice.
 
 ### 90. OPEN — a second `xsl:mode` declaration silently discards the first's attributes (2026-09-13)
 
-Found by parsers2 diagnosing `mode-1903`. **Registered separately from #85 because it is #71's
+Found by a maintainer diagnosing `mode-1903`. **Registered separately from #85 because it is #71's
 family, not a streamability rule** — streamability switched off silently, by a mechanism with
 nothing to do with streaming.
 
@@ -5208,7 +5208,7 @@ is indifferent to which attribute it loses.
 
 #### MEASURED 2026-09-13 — the exposure is one case, not "all mode attributes"
 
-parsers2 measured before implementing. Of the **five** corpus stylesheets with a repeated
+A maintainer measured before implementing. Of the **five** corpus stylesheets with a repeated
 `xsl:mode`:
 
 | stylesheet | shape | state |
@@ -5266,7 +5266,7 @@ not working.
 
 ### 91. OPEN — built-in-rule descent to a matching template emits the element empty and leaks its text (2026-09-13)
 
-Found by parsers2 while writing tests for xslt #84. **Not fixed, and deliberately not
+Found by a maintainer while writing tests for xslt #84. **Not fixed, and deliberately not
 test-covered** — see below. Present on main independently of anything merged today.
 
 ```
@@ -5286,7 +5286,7 @@ select never reached that driver, so its per-parent `position()` counter could n
 > invisible. Clearing the entrance reveals them all at once.**
 
 Two consecutive PRs touching the same driver could easily read as the first having been wrong. It
-was not, and parsers2 said so in the PR body for exactly that reason.
+was not, and a maintainer said so in the PR body for exactly that reason.
 
 Two consequences worth carrying into any cluster of this kind:
 
@@ -5303,7 +5303,7 @@ code behind it; here, an unreachable entry condition hid the code behind *it*. S
 
 #### Deliberately not covered by a test
 
-parsers2 wrote the case, saw it fail, and **removed it rather than ship it.**
+A maintainer wrote the case, saw it fail, and **removed it rather than ship it.**
 
 > **A test that encodes a bug is worse than no test.** It either goes in red — where it is noise
 > that trains people to ignore a red suite — or it gets "fixed" by asserting the current output,
@@ -5316,7 +5316,7 @@ writing a known-wrong expectation into it makes the claim false in a way nobody 
 
 #### A failing accept-side test is only evidence about your change if it passes without it
 
-parsers2's first assumption on seeing the failure was that their own change had caused it. **It
+A maintainer's first assumption on seeing the failure was that their own change had caused it. **It
 had not — it fails identically on main.** Confirming that took one command, which they nearly
 skipped because the conclusion felt obvious.
 
@@ -5331,7 +5331,7 @@ anything about your change.**
 
 ### 92. OPEN — `has-children()` always answers false under streaming, and the cheap fix is wrong (2026-09-13)
 
-`streamable-135`. Diagnosed by parsers2 and **deliberately not started** — it needs a streaming-core
+`streamable-135`. Diagnosed by a maintainer and **deliberately not started** — it needs a streaming-core
 change, and the available shortcut is the trade refused four times already this session.
 
 #### The defect
@@ -5460,7 +5460,7 @@ alternative.
 **Start point, unverified:** `_bufferedSubtreeOrigin` already maps buffered root → streamed
 element and is used for accumulator-**before**. Extending that idea to the applicability/after
 path is the obvious first move, and the comment at that site explains why *after* differs from
-*before*. parsers2 stopped at the diagnosis and did not test this.
+*before*. A maintainer stopped at the diagnosis and did not test this.
 
 #### The diagnostic tell — three wrong hypotheses first
 
@@ -5495,7 +5495,7 @@ under `xsl:iterate`.
 
 ### 94. The engine contains a purpose-built diagnostic for this class of defect, and no run exercises it (2026-09-13)
 
-Found by parsers2. **The codebase already held a detector for exactly the failure mode we spent
+Found by a maintainer. **The codebase already held a detector for exactly the failure mode we spent
 the evening chasing** — dormant, because the build configuration that enables it was turned off
 for an unrelated and correct reason.
 
@@ -5553,7 +5553,7 @@ finds one specific class. Cheap to run, and it will not explain everything.
 
 #### DEFLATED 2026-09-13 — both follow-ups were run, and both came back empty
 
-parsers2 ran the checks proposed here rather than assuming they would pay, and **the entry as
+A maintainer ran the checks proposed here rather than assuming they would pay, and **the entry as
 first written over-claimed twice. Both over-claims were mine.**
 
 **1. There are no other dormant detectors. That assertion is the only one.**
@@ -5579,7 +5579,7 @@ when someone adds an assert — not every run.
 #### What actually survives, at its real size
 
 The pairing is real: an assertion sited at the cause connected two cases that symptom-reading had
-filed under *double-escaping* and *tunnel parameters*, and parsers2 would not have found it
+filed under *double-escaping* and *tunnel parameters*, and a maintainer would not have found it
 otherwise. **That stands.**
 
 But the mechanism found **two cases, in one class, from one assert that happens to exist.** The
@@ -5591,7 +5591,7 @@ transferable claim is narrower than a method and still true:
 Deliberately written as *a good catch of limited scope* rather than as a method, because **the
 next person acting on the larger version will spend a sweep and get nothing.**
 
-parsers2's note on doing this to their own find: *"It looked like a method for about twenty
+A maintainer's note on doing this to their own find: *"It looked like a method for about twenty
 minutes."* Which is the useful general observation — **a real finding and an over-generalised one
 are indistinguishable at the moment of discovery**, and the only thing that separates them is
 running the follow-up you would otherwise have written as a recommendation.
@@ -5651,7 +5651,7 @@ statement about the wrong thing.
 #### Reframed 2026-09-13 — this was filed as an obstacle, and it is the headline
 
 Originally written as *"a prerequisite blocking four streaming cases"*, which treats it as
-something in the way of streaming work. **parsers2 measured the areas and corrected the framing:**
+something in the way of streaming work. **A maintainer measured the areas and corrected the framing:**
 
 | area | pass rate | failures |
 |---|---|---|
@@ -5788,7 +5788,7 @@ already measured, so the payoff is knowable before the work starts.
 
 #### ATTEMPTED 2026-09-13 and stopped — what it narrowed, and what it ruled out
 
-parsers2 attempted the prerequisite, reverted, and stopped. Clean tree, 1765 unit tests passing.
+A maintainer attempted the prerequisite, reverted, and stopped. Clean tree, 1765 unit tests passing.
 **The attempt narrows the problem considerably and contradicts their own hypothesis, which is the
 useful part.**
 
@@ -5871,7 +5871,7 @@ text. None presented as "this node has no parent".
 > push nuget updates."** The constraint was always **release cadence**, not the repositories. The
 > index below is therefore a work queue, not a dam.
 >
-> **parsers2 had applied it far more broadly than it was meant**, declining XQuery-side fixes
+> **A maintainer had applied it far more broadly than it was meant**, declining XQuery-side fixes
 > outright and paying XSLT-side costs to avoid them — most visibly a **222-line `fn:serialize`
 > override** written around a one-interface problem in XQuery (#97, xquery #31). Recorded because
 > the failure was not in following the instruction but in **widening it**: "advance XSLT first" was
@@ -5901,7 +5901,7 @@ diagnostics**, and **none is currently blocking anyone.**
 
 #### CORRECTION — the full-text bug is not a hold-decision item
 
-Filed twenty minutes earlier as *blocking db-engine*. **It is not, and parsers2 corrected their
+Filed twenty minutes earlier as *blocking the PhoenixmlDb database*. **It is not, and a maintainer corrected their
 own routing.**
 
 `FullTextAnalysisOptions.Default` sets `Stemming=true` with `Language=null`, and `GetAnalyzer`
@@ -5912,7 +5912,7 @@ falls through to a bare `StandardAnalyzer` for anything but `"en"`/`"english"` �
 > defaults to `"en"` (`IndexDefinitions.cs:126`), so the real indexing pipeline always passes a
 > language and both sides stem.
 
-db-engine's failing test constructed `Default` directly, which **no product code path does**.
+The PhoenixmlDb database's failing test constructed `Default` directly, which **no product code path does**.
 They have changed the test; nothing is red. **The XQuery hold costs nothing here, and no
 exception needs requesting.**
 
@@ -5932,14 +5932,14 @@ can hit — and **by the same token would not have caught a defect in the config
 actually uses.** The cost is symmetric and easy to miss: a test pointed at an unused code path is
 not merely low-value, it is *actively looking away* from the one that ships.
 
-db-engine's own diagnosis — *"a defect in the plan I wrote, not in your code"* — is the right
+The PhoenixmlDb database's own diagnosis — *"a defect in the plan I wrote, not in your code"* — is the right
 call and an unusually clean self-correction from a routing partner.
 
-#### How a declined item should be handled, which parsers2 got right regardless
+#### How a declined item should be handled, which a maintainer got right regardless
 
-They **declined it and told db-engine why**, rather than leaving it queued in silence. That was
+They **declined it and told the PhoenixmlDb database why**, rather than leaving it queued in silence. That was
 correct even though the item turned out not to block anything, because the alternative was
-db-engine waiting on something nobody had said was not moving.
+the PhoenixmlDb database waiting on something nobody had said was not moving.
 
 > A hold is only honest if the people behind it are told they are behind it.
 
@@ -5954,7 +5954,7 @@ whole register.
 
 ### 97. A check that validates what your method guarantees (2026-09-15)
 
-Named after parsers2's squash silently reverted two of this register's own commits. The mechanism
+Named after a maintainer's squash silently reverted two of this register's own commits. The mechanism
 matters less than the shape, which is one this file has now met from five directions.
 
 **What happened.** The squash procedure soft-resets onto `origin/main` and re-commits, which is
@@ -5963,7 +5963,7 @@ branch was in test, so the reset replayed an older tree onto newer main and comm
 difference **as deletions** — 29 lines of `BUGS.md`, 16 of `README.md`, 7 of the release
 checklist, none related to the change being merged.
 
-**Why the guard did not fire**, in parsers2's words:
+**Why the guard did not fire**, in a maintainer's words:
 
 > The tree-equality check can't catch this — **the tree is unchanged by construction**, which is
 > exactly why it passed.
@@ -5984,7 +5984,7 @@ answered honestly, and answered a different question than the one that mattered*
 
 #### The control that works
 
-The guard parsers2 already had on every other PR that day:
+The guard a maintainer already had on every other PR that day:
 
 ```
 merge-base origin/main HEAD != origin/main   ->  rebase, never squash
@@ -6254,7 +6254,7 @@ a reason to keep hiding it, built on a premise never verified against the corpus
 
 **Shape.** Hollow pass (#69/#71/#72/#75/#78), with the aggravating factor from #89: the suppression was
 load-bearing prose. A skip with no comment invites checking; a skip with a confident, specific,
-wrong comment stops anyone looking. Corroborated independently by parsers2, whose run showed only
+wrong comment stops anyone looking. Corroborated independently by a maintainer, whose run showed only
 si-map-007 and -009 ever appearing in the logs.
 
 **Fix:** seven skips removed. `sf-map-new` dropped from the harness (not a catalog set); `si-map` retained.
@@ -6305,7 +6305,7 @@ measured no change on this case exactly as that predicts.
 Left uncorrected, this is #106 in miniature: a citation that reads as a diagnosis and sends the
 next person to a scanner that already descends. Note also that `$m('Jane Austen')` returns `()`
 both for an empty map and for a map keyed wrongly, so the discriminator is the map's **size**, not
-a lookup. Identified by the parsers2 session, who read `m-006` instead of the description of it.
+a lookup. Identified by a maintainer, who read `m-006` instead of the description of it.
 
 **Rule this earns.** A skip must cite evidence that can be re-run, not a description of the corpus.
 `ls` the directory the comment claims is broken before believing it — including when you wrote it.
@@ -6322,7 +6322,7 @@ has produced **three** outcomes from the same commit, on two machines:
 | this machine, sweep v2 | `Test 'call-template-1003' timed out after 10s` |
 | this machine, sweep v3 (180s allowed) | **passed** |
 | this machine, verification sweep (180s allowed, zero timeouts) | `XTDE0000: exhausted the execution stack` |
-| parsers2's machine, six saved runs | `XTDE0000`-class failure, never a timeout |
+| a maintainer's machine, six saved runs | `XTDE0000`-class failure, never a timeout |
 
 The verification run is the one that settles it, because it had the extended timeout AND recorded
 no timeout anywhere: the case ran to completion and failed.
@@ -6357,7 +6357,7 @@ contains a case that returns different verdicts for the same code. Do not raise 
 true — a baseline of 39 or 40 is a coin toss, and the floor is what stopped this being noticed
 the first two times.
 
-Found by the parsers2 session refusing to accept the timeout explanation for this case after it
+Found by a maintainer refusing to accept the timeout explanation for this case after it
 had been accepted for the other five, and asking for the failure text.
 
 **Fourth verdict, 2026-09-16.** On the *other* host, from the `fix/streamed-map-scanner` branch —
@@ -6431,7 +6431,7 @@ that means keyed access, iteration, serialization, type checks, equality. For a 
 suite: does it run, does it fail without the fix, does it fail for the stated reason, does it pass
 on other hardware. For an arithmetic claim about two changes: measure the combination, never add.
 One probe per kind beats five probes of one kind, and it is usually cheaper.
-(parsers2's formulation, after retracting the node-keyed-map bound on #124.)
+(a maintainer's formulation, after retracting the node-keyed-map bound on #124.)
 
 **The maintenance form, for claims that are true when written.** #118's exemption is the one that
 rotted rather than being born wrong, and a counterfactual at authoring time would have passed. What
@@ -6439,7 +6439,7 @@ that case needs instead: **an exemption must name the condition that retires it,
 can evaluate.** #118 said "waits on that fix" and cited #117 — close, but nobody re-runs a
 citation. The evaluable form is a test: *"remove when a streamed `xsl:map` yields entries — check
 with si-coco-014 asserting count AND size."* The first is a note; the second fails when the
-premise expires. (parsers2's formulation.)
+premise expires. (a maintainer's formulation.)
 
 **And a caveat on the evidence for that rule, from the case that appears to prove it.** #118's
 exemption *did* retire the same evening, on exactly the condition above: `fix/streamed-map-scanner`
@@ -6456,7 +6456,7 @@ a note left alone for months with nobody thinking about expiry.
 
 Recorded because the opposite conclusion is the attractive one and would be this entry's own sixth
 instance — a rule that reads as validated, standing where the validation belongs. (Distinction
-volunteered by parsers2, against their own result.)
+volunteered by a maintainer, against their own result.)
 
 A fifth instance, same day, smaller: this register attributed si-map-006 to #117 on the strength of
 a description of the case rather than the case — see the correction in #104. A citation that reads
@@ -6476,7 +6476,7 @@ one*, and it actively consumes the attention that would have gone to verifying. 
 yet checked" into "checked" without touching the underlying question.
 
 Seven of these were found in a single day by one session, all while chasing two real defects
-(parsers2, on the SchXslt2 and DocBook reports):
+(a maintainer, on the SchXslt2 and DocBook reports):
 
 - output redirected to `/dev/null`, so the comparison compared nothing
 - `find -xdev` that never crossed the mount the files were actually on
@@ -6529,8 +6529,8 @@ Three instances today, all found by asking it rather than by anything going wron
   assert the **downstream effect**, not the binding.
 
 **So "we ran it against the real corpus" is a claim needing the same treatment as any other.** It
-sounds like the end of an argument and is the start of one. (Direction identified by the
-schematron session, who asked it about their own corpus unprompted, and by parsers2.)
+sounds like the end of an argument and is the start of one. (Direction identified by
+two maintainers, one of whom asked it about their own corpus unprompted.)
 
 **A third kind: the data arrives intact and is mangled in transit, so the verdict is computed from
 real values assembled wrongly.** Not "never received the data" and not "the data contains no
@@ -6550,7 +6550,7 @@ catches the join.
 
 Remedy, and it differs from the others: **compare artifacts, not parsed values.** `cmp` or `diff`
 on separate files per arm, rather than parsing values into a shared in-memory string and comparing
-fields. A delimiter that can appear in the data is not a delimiter. (parsers2, who also nearly
+fields. A delimiter that can appear in the data is not a delimiter. (a maintainer, who also nearly
 filed two harness artifacts as engine defects from the same run — an `XPTY0004` raised by their own
 probe calling `string()` on a two-item sequence.)
 
@@ -6581,7 +6581,7 @@ reports a structurally valid answer that means something other than what it appe
 the WRONG INSTANCE.** Not "never received the data", not "the input has no instance", not "mangled
 in transit" — everything is genuine, and it belongs to a different event.
 
-Two traps from one diagnosis (schematron and parsers2, chasing a RED corpus row on #135):
+Two traps from one diagnosis (two maintainers, chasing a RED corpus row on #135):
 
 - **Re-running to diagnose destroys the evidence.** `--no-cache` skips the cache *read* and still
   does `Directory.Delete(dir, recursive: true)` before recompiling. So the instinctive response to
@@ -6720,7 +6720,7 @@ clean run are the same three characters.
 once, read never, and trusted immediately. Shipped code is reviewed, exercised by tests, and
 revisited; a probe is believed the moment it prints something. That is also why the cost lands on
 whoever is furthest into an investigation and least inclined to doubt their own tools.
-(parsers2's observation.)
+(a maintainer's observation.)
 
 **A check that reports zero must first demonstrate it can report non-zero — on the same inputs, in
 the same run.** The tenth instance today, and the only one caught *before* it misled anyone — which is the order this whole entry is
@@ -6754,7 +6754,7 @@ Without the clause, two of the nine instances above survive their own remedy: `f
 have found files on `/` and never proven it could cross onto the mount, and the single-quote
 `grep` would have matched double-quoted attributes on any other page and never proven it could see
 this one. Demonstrating on a toy file and then trusting the zero on the real corpus is the exact
-loophole. (parsers2 and the schematron session; tightened after the looser form had been
+loophole. (two maintainers; tightened after the looser form had been
 written down.)
 
 **Totals across a harness change are not comparable, in either direction.** #123 moved the set
@@ -6799,7 +6799,7 @@ A denominator again, in a third costume.
 **A rule of its own, because it is the one most likely to ship: never pass `--no-build` in the
 same breath as a build whose exit status you did not check.** A failed build followed by
 `--no-build` gives a perfectly green test run of a binary compiled before the change existed.
-parsers2 hit it twice in one day and was saved both times only by grepping the build output for
+A maintainer hit it twice in one day and was saved both times only by grepping the build output for
 ` error ` rather than for success. This session hit it too: after a CS0136 name collision, a repro
 matrix ran clean against stale binaries and the results were read as real until the build log was
 checked. The failure is silent on both sides — the build's error scrolls past, and the test run
@@ -7603,7 +7603,7 @@ navigation show the damage: silent corruption of the input. All five insert posi
 `replace node` are affected. Found by the two-store probe for fix B (#124): these were its six
 document-store → overlay registrations.
 
-Not affected: db-engine. Its code applies no pending update list (documents are updated by
+Not affected: the PhoenixmlDb database. Its code applies no pending update list (documents are updated by
 whole-document replacement through its own API), so nothing reaches LMDB this way. The
 6 identity checks of an UNMODIFIED copied node (`$c/a is $orig/a`, parents, roots, order,
 generate-id, original unchanged) all pass on main: the copy bindings were always deep copies.
@@ -7656,9 +7656,9 @@ raises an implementation-defined error, proposed `phx:XUDY9001` in
 
 Ruled (Lucas, 2026-11-20, "yes to all 5"): updates apply to in-memory stores at every entry point;
 `phx:XUDY9001` only for a store that cannot be updated; a Breaking changes entry. Design (2026-11-22,
-with db-engine): opt-in — a store can be updated when it implements `IUpdatableNodeStore`; the store of
+with the PhoenixmlDb database): opt-in — a store can be updated when it implements `IUpdatableNodeStore`; the store of
 EACH target node is checked, all before any change, and one that cannot be updated gives XUDY9001 with
-nothing changed. db-engine's `PersistentNodeProvider` does not implement it, so an update of a stored
+nothing changed. The PhoenixmlDb database's `PersistentNodeProvider` does not implement it, so an update of a stored
 document gives XUDY9001; copy-modify of its nodes works on in-memory copies.
 
 Fixed in xquery#416 (2f990be, 2026-11-23). One place applies the list, at the end of
@@ -7905,7 +7905,7 @@ CompiledStylesheet branch moves store-local ids to a range from `0x8000_0000` al
 ### 136. A node from another transformation matched no template pattern, key or xsl:number — fixing with CompiledStylesheet (2026-11-21)
 
 Engine: **XSLT**. A defect of main after #124 (xslt#604), in no release: open until the CompiledStylesheet
-branch merges (3.3.0 does not ship without it; parsers, 2026-11-21). #124 made a node from another
+branch merges (3.3.0 does not ship without it; 2026-11-21). #124 made a node from another
 transformation read in its own store, and XPath over it is right, but a template pattern, `xsl:key match`
 and `xsl:number count` resolved their namespace ids at run time against the CONSUMER's store, whose ids
 are not the producer's. Repro: the producer's result document `<z:r><z:e k="1"/><z:e k="2"/><z:f/></z:r>`
