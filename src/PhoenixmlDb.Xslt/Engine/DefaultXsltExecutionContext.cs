@@ -5410,7 +5410,8 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
         object? value = null;
         if (instruction.Select != null)
         {
-            value = await EvaluateAsync(instruction.Select).ConfigureAwait(false);
+            // A variable's temporary tree selected here is a document node in the map (§9.4).
+            value = ConvertRtfForXQuery(await EvaluateAsync(instruction.Select).ConfigureAwait(false));
         }
         else if (instruction.Content != null)
         {
@@ -5503,7 +5504,7 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
                 // XSLT 4.0 §22: the value may come from select instead of a sequence
                 // constructor. With composite="no" (the default) each ITEM becomes its own
                 // member; with composite="yes" the whole value is one member.
-                var selected = await EvaluateAsync(instruction.Select).ConfigureAwait(false);
+                var selected = ConvertRtfForXQuery(await EvaluateAsync(instruction.Select).ConfigureAwait(false));
                 if (instruction.Composite)
                 {
                     // The whole value is ONE member, whatever its length.
@@ -5555,7 +5556,7 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
 
         if (instruction.Select != null)
         {
-            var value = await EvaluateAsync(instruction.Select).ConfigureAwait(false);
+            var value = ConvertRtfForXQuery(await EvaluateAsync(instruction.Select).ConfigureAwait(false));
             array.Add(value);
         }
         else if (instruction.Content != null)

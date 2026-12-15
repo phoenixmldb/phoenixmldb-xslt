@@ -26,6 +26,10 @@ Requires PhoenixmlDb.XQuery 3.4.0 and PhoenixmlDb.Core 2.9.0.
   reads, also when the DTD declares only the attribute list. `id` and `element-with-id` found only
   the IDs of elements the DTD declares, and `idref` found none. Declarations in an external DTD
   file are not read.
+- **A temporary tree (a variable with content and no `as=`) is a document node** when an
+  `xsl:function` without `as=` returns it, and when `xsl:map-entry`, `xsl:array` or
+  `xsl:array-member` take it with `select=`. A path such as `f()//*` raised XPTY0019; and
+  `f() instance of element()` was true, now false (it is a document node).
 - **The json output method writes a text node escaped**, as its XML serialization (the default
   json-node-output-method) and as `serialize()` does: `<`, `&` and `>` as `&lt;`, `&amp;` and
   `&gt;`, a carriage return as `&#xD;`. It wrote the node's text as it was. With the change to
