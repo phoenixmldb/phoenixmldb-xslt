@@ -12,6 +12,11 @@ Requires PhoenixmlDb.XQuery 3.4.0 and PhoenixmlDb.Core 2.9.0.
   whatever `json-node-output-method` is. It wrote the attribute as `n="v"` (with
   `json-node-output-method` text, as its value) and a namespace node as its URI. The adaptive
   method still writes them.
+- **`xsl:map-entry` content that mixes text or elements with other items keeps all of it**, in
+  order, with each piece of text a text node of its own: `abc<xsl:sequence select="1"/>` gives a
+  text node and 1. The text (in a template) and the elements were dropped: it gave `1`. Content
+  that is only `<xsl:value-of select="''"/>` gives one zero-length text node, not the empty
+  sequence.
 - **`xsl:map-entry` with text content gives a text node.** `xsl:map-entry` with content (no
   `select`) that writes only text gives a text node, as XSLT 3.0 requires; it gave a string with
   the text escaped (`a<b` became `a&lt;b`), and characters such as a carriage return were escaped

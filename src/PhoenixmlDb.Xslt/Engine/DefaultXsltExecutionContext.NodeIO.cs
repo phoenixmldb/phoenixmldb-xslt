@@ -282,6 +282,22 @@ internal sealed partial class DefaultXsltExecutionContext
         };
     }
 
+    // A value with each text item made a parentless text node, as ItemsToValue does.
+    private object? MaterializeTextItems(object? value)
+    {
+        if (value is Xdm.TextNodeItem single)
+            return MaterializeTextNodeItem(single) ?? (object)single;
+        if (value is object?[] sequence)
+        {
+            for (var i = 0; i < sequence.Length; i++)
+            {
+                if (sequence[i] is Xdm.TextNodeItem member && MaterializeTextNodeItem(member) is { } text)
+                    sequence[i] = text;
+            }
+        }
+        return value;
+    }
+
     private XdmText? MaterializeTextNodeItem(Xdm.TextNodeItem item)
     {
         if (_nodeStore == null) return null;
