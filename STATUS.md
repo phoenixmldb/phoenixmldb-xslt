@@ -1,6 +1,6 @@
 # Status
 
-Generated 2026-12-15 02:06 UTC by `scripts/status.sh`. Do not edit by hand.
+Generated 2026-12-16 02:26 UTC by `scripts/status.sh`. Do not edit by hand.
 
 ## Packages
 
@@ -8,9 +8,9 @@ Generated 2026-12-15 02:06 UTC by `scripts/status.sh`. Do not edit by hand.
 |---|---|---|---|
 | `PhoenixmlDb.Core` | 2.9.0 | 2.9.0 | current |
 | `PhoenixmlDb.XQuery` | 3.4.0 | 3.4.0 | current |
-| `PhoenixmlDb.Xslt` | 3.3.0 | 3.3.0 | current |
+| `PhoenixmlDb.Xslt` | 3.3.0 | 3.4.0 | **repo is at 3.4.0, nuget.org has 3.3.0** |
 | `xquery4` | 3.3.0 | 3.4.0 | **repo is at 3.4.0, nuget.org has 3.3.0** |
-| `xslt` | 3.3.0 | 3.3.0 | current |
+| `xslt` | 3.3.0 | 3.4.0 | **repo is at 3.4.0, nuget.org has 3.3.0** |
 
 ## Open work
 
@@ -56,7 +56,7 @@ Generated 2026-12-15 02:06 UTC by `scripts/status.sh`. Do not edit by hand.
 
 **phoenixmldb-xslt**
 
-- [685] PhoenixmlDb.Xslt 3.4.0
+- [690] xsl:map-entry content that mixes text or elements with other items keeps all of it
 
 ## Defect register
 
@@ -102,6 +102,10 @@ Figures are only as good as their provenance, so each carries how and when it wa
 
 ## Blocked
 
+- **PhoenixmlDb.Xslt 3.4.0 is tagged, built and tested, but not published.** The
+  publish step fails NuGet trusted-publishing login with HTTP 401. This repo pushes TWO
+  package ids — `PhoenixmlDb.Xslt` and `xslt` — and a policy for one does not cover the
+  other. Needs a nuget.org owner.
 - **`PhoenixmlDb.Xslt.Cli` / `PhoenixmlDb.XQuery.Cli` are at 1.4.10** while the
   library line is 1.7.x. These are a second, older CLI distribution from `phoenixmldb-cli`,
   separate from the `xslt`/`xquery4` tools the engine repos ship.
