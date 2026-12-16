@@ -90,10 +90,12 @@ public sealed class MapEntryTextContentTests
         => (await FromXslt(Sheet("<xsl:sequence select=\"$t\"/>", "($m?k instance of xs:string) || ' ' || ($m?k eq $t)")))
             .Should().Be("true true");
 
+    // xsl:value-of always makes a text node; a zero-length one is removed only in the content of
+    // a node (§5.7.2), not from the entry's value.
     [Fact]
-    public async Task Empty_text_content_gives_an_empty_value()
-        => (await FromXslt(Sheet("<xsl:value-of select=\"''\"/>", "empty($m?k)")))
-            .Should().Be("true");
+    public async Task Empty_text_content_gives_a_zero_length_text_node()
+        => (await FromXslt(Sheet("<xsl:value-of select=\"''\"/>", "count($m?k), $m?k instance of text(), string-length($m?k)")))
+            .Should().Be("1 true 0");
 
     // A text node is not an xs:string, and XSLT 3.0 does not convert the values of a map to the
     // declared value type: a map whose entry is text content is not a map(xs:string, xs:string).

@@ -807,6 +807,8 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
         }
         if (_functionBodyPositions is { } positions && ReferenceEquals(_sequenceAccumulator, _functionBodyAccumulator))
             positions.Add(_output.Length - _functionBodyOutputBase);
+        if (_valueBodyPositions is { } valuePositions && ReferenceEquals(_sequenceAccumulator, _valueBodyAccumulator))
+            valuePositions.Add(_output.Length - _valueBodyOutputBase);
         _sequenceAccumulator!.Add(item);
     }
 
@@ -5424,22 +5426,31 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
             var savedNsScopes = new List<Dictionary<string, string>>(_outputNsScopes);
             _outputNsScopes.Clear();
             _temporaryOutputDepth++;
+            // The value is the sequence the content makes (XSLT 3.0 §11.6, §21.1.2): the text and
+            // elements the content writes, in order with its other items, each piece of text a
+            // text node of its own (§5.7.2 merges adjacent text only in node content). Each item's
+            // place in the written content is recorded, so text mixed with other items is kept:
+            // abc<xsl:sequence select="1"/> gave 1. The content is a sequence constructor of
+            // type item()*, so xsl:value-of gives a text node even when it is zero-length.
+            var typedBody = EnterTypedBody(ItemStarSequenceType);
+            var savedValueBodyAccumulator = _valueBodyAccumulator;
+            var savedValueBodyPositions = _valueBodyPositions;
+            var savedValueBodyOutputBase = _valueBodyOutputBase;
+            var valuePositions = new List<int>();
+            _valueBodyAccumulator = _sequenceAccumulator;
+            _valueBodyPositions = valuePositions;
+            _valueBodyOutputBase = _output.Length;
             try
             {
                 await instruction.Content.ExecuteAsync(this).ConfigureAwait(false);
                 var items = _sequenceAccumulator;
-                if (items.Count == 0 && savedScope.WrittenLength > 0)
+                if (savedScope.WrittenLength > 0)
                 {
-                    // Content that wrote markup gives the nodes it constructed, as a sequence
-                    // constructor does (XSLT 3.0 §21.1.2): <xsl:map-entry><html>...</html> is an
-                    // element. The markup itself was the value, a string, so
-                    // json-node-output-method did not apply to it and `instance of node()` was
-                    // false (W3C output-0702). Text only gives the text node it constructed
-                    // (§11.4.2, §11.6), with the text as its string value, not the escaped buffer.
+                    // Content that wrote markup gives the nodes it constructed: <xsl:map-entry>
+                    // <html>...</html> is an element (W3C output-0702), in its place among the items.
                     var written = savedScope.GetWritten();
-                    value = written.Contains('<', StringComparison.Ordinal)
-                        ? MarkupAndItemsToValue(written, items) ?? new ResultTreeFragment(written)
-                        : MarkupAndItemsToValue(written, items) ?? written;
+                    value = MaterializeTextItems(MarkupAndItemsToValue(written, items, valuePositions, keepTextItems: true))
+                        ?? (written.Contains('<', StringComparison.Ordinal) ? new ResultTreeFragment(written) : written);
                 }
                 else
                 {
@@ -5448,6 +5459,10 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
             }
             finally
             {
+                _valueBodyAccumulator = savedValueBodyAccumulator;
+                _valueBodyPositions = savedValueBodyPositions;
+                _valueBodyOutputBase = savedValueBodyOutputBase;
+                ExitTypedBody(typedBody);
                 _temporaryOutputDepth--;
                 _outputNsScopes.Clear();
                 foreach (var scope in savedNsScopes.AsEnumerable().Reverse())

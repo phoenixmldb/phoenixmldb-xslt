@@ -245,7 +245,9 @@ internal sealed partial class DefaultXsltExecutionContext
     /// before and after it (#645): a function whose body was <c>&lt;xsl:sequence select="1"/&gt;&lt;w/&gt;</c>
     /// returned (&lt;w/&gt;, 1). Text items are not added: their text is in the markup.
     /// </remarks>
-    internal object? MarkupAndItemsToValue(string markup, List<object?> items, List<int>? positions = null)
+    // With keepTextItems, a text item is a value of its own: its text is not in the markup (an
+    // xsl:map-entry body). In a function body it is, so it is skipped.
+    internal object? MarkupAndItemsToValue(string markup, List<object?> items, List<int>? positions = null, bool keepTextItems = false)
     {
         try
         {
@@ -253,7 +255,7 @@ internal sealed partial class DefaultXsltExecutionContext
             var cursor = 0;
             for (var i = 0; i < items.Count; i++)
             {
-                if (items[i] is Xdm.TextNodeItem)
+                if (items[i] is Xdm.TextNodeItem && !keepTextItems)
                     continue;
                 // An item with no position (added after the body: a tail call's result) goes last.
                 var at = positions is null || i >= positions.Count ? markup.Length : Math.Clamp(positions[i], cursor, markup.Length);

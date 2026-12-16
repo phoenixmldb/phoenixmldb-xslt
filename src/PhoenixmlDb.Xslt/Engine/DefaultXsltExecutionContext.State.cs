@@ -1163,6 +1163,13 @@ internal sealed partial class DefaultXsltExecutionContext
     private List<int>? _functionBodyPositions;
     private int _functionBodyOutputBase;
 
+    // The same for the content of an xsl:map-entry: each item's output offset (from
+    // _valueBodyOutputBase), so the entry's value keeps its items in order with the markup the
+    // content wrote between them.
+    private List<object?>? _valueBodyAccumulator;
+    private List<int>? _valueBodyPositions;
+    private int _valueBodyOutputBase;
+
     /// <summary>
     /// True when the sequence being built is the executing function's own result — the only
     /// place text is written to BOTH the accumulator and <c>_output</c>, because only the
