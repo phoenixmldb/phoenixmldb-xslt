@@ -1,6 +1,6 @@
 # Status
 
-Generated 2026-12-16 02:26 UTC by `scripts/status.sh`. Do not edit by hand.
+Generated 2026-12-16 17:21 UTC by `scripts/status.sh`. Do not edit by hand.
 
 ## Packages
 
@@ -18,7 +18,7 @@ Generated 2026-12-16 02:26 UTC by `scripts/status.sh`. Do not edit by hand.
 |---|---|---|
 | phoenixmldb-core | 3 | 0 |
 | phoenixmldb-xquery | 5 | 0 |
-| phoenixmldb-xslt | 12 | 1 |
+| phoenixmldb-xslt | 12 | 0 |
 | phoenixmldb-cli | unreadable | unreadable |
 
 ### Open issues
@@ -53,10 +53,6 @@ Generated 2026-12-16 02:26 UTC by `scripts/status.sh`. Do not edit by hand.
 - [13] Backlog triage: 37 failing W3C XSLT cases (11,485/11,522 applicable pass)
 
 ### Open PRs
-
-**phoenixmldb-xslt**
-
-- [690] xsl:map-entry content that mixes text or elements with other items keeps all of it
 
 ## Defect register
 
