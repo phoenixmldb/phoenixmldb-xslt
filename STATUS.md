@@ -1,6 +1,6 @@
 # Status
 
-Generated 2026-12-17 00:15 UTC by `scripts/status.sh`. Do not edit by hand.
+Generated 2026-12-17 13:19 UTC by `scripts/status.sh`. Do not edit by hand.
 
 ## Packages
 
@@ -8,16 +8,16 @@ Generated 2026-12-17 00:15 UTC by `scripts/status.sh`. Do not edit by hand.
 |---|---|---|---|
 | `PhoenixmlDb.Core` | 2.9.0 | 2.9.0 | current |
 | `PhoenixmlDb.XQuery` | 3.4.0 | 3.4.0 | current |
-| `PhoenixmlDb.Xslt` | 3.3.0 | 3.4.0 | **repo is at 3.4.0, nuget.org has 3.3.0** |
+| `PhoenixmlDb.Xslt` | 3.4.0 | 3.4.0 | current |
 | `xquery4` | 3.3.0 | 3.4.0 | **repo is at 3.4.0, nuget.org has 3.3.0** |
-| `xslt` | 3.3.0 | 3.4.0 | **repo is at 3.4.0, nuget.org has 3.3.0** |
+| `xslt` | 3.4.0 | 3.4.0 | current |
 
 ## Open work
 
 | repo | open issues | open PRs |
 |---|---|---|
 | phoenixmldb-core | 3 | 0 |
-| phoenixmldb-xquery | 5 | 0 |
+| phoenixmldb-xquery | 5 | 1 |
 | phoenixmldb-xslt | 12 | 0 |
 | phoenixmldb-cli | unreadable | unreadable |
 
@@ -53,6 +53,10 @@ Generated 2026-12-17 00:15 UTC by `scripts/status.sh`. Do not edit by hand.
 - [13] Backlog triage: 37 failing W3C XSLT cases (11,485/11,522 applicable pass)
 
 ### Open PRs
+
+**phoenixmldb-xquery**
+
+- [478] docs(releases): cli-v3.4.0 lists the two fn:transform known issues
 
 ## Defect register
 
@@ -98,10 +102,6 @@ Figures are only as good as their provenance, so each carries how and when it wa
 
 ## Blocked
 
-- **PhoenixmlDb.Xslt 3.4.0 is tagged, built and tested, but not published.** The
-  publish step fails NuGet trusted-publishing login with HTTP 401. This repo pushes TWO
-  package ids — `PhoenixmlDb.Xslt` and `xslt` — and a policy for one does not cover the
-  other. Needs a nuget.org owner.
 - **`PhoenixmlDb.Xslt.Cli` / `PhoenixmlDb.XQuery.Cli` are at 1.4.10** while the
   library line is 1.7.x. These are a second, older CLI distribution from `phoenixmldb-cli`,
   separate from the `xslt`/`xquery4` tools the engine repos ship.
