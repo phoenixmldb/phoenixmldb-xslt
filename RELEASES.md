@@ -53,6 +53,9 @@ Requires PhoenixmlDb.XQuery 3.4.0 and PhoenixmlDb.Core 2.9.0.
   items. Write the content without `xsl:sequence`, or use `select=`.
 - In a template, `xsl:entry` (in `xsl:record`) with text content only gives a string, not a text
   node as in an `xsl:function`.
+- `fn:transform`: a value in `static-params` is bound as a string, so a static parameter declared
+  with a type other than `xs:string` or `xs:untypedAtomic` gets XTTE0590.
+- `fn:transform`: `xsl:strip-space` in the called stylesheet is not applied to the `source-node`.
 
 ## 3.3.0 — 2026-12-09
 
@@ -183,6 +186,9 @@ Upgrade PhoenixmlDb.Core, PhoenixmlDb.XQuery and PhoenixmlDb.Xslt together.
 - An `xsl:use-package` entry with only a location is not found by the version the package
   declares.
 - `fn:transform` with the delivery format `document` can return a string.
+- `fn:transform`: a value in `static-params` is bound as a string, so a static parameter declared
+  with a type other than `xs:string` or `xs:untypedAtomic` gets XTTE0590.
+- `fn:transform`: `xsl:strip-space` in the called stylesheet is not applied to the `source-node`.
 
 ## 3.2.0 — 2026-11-18
 
