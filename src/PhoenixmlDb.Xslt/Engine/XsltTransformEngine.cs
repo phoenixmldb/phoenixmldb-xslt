@@ -6406,6 +6406,44 @@ public sealed partial class XsltTransformEngine
     }
 
     /// <summary>
+    /// Builds a document node around one node already parsed as part of a wrapper. This avoids
+    /// serializing the node to <see cref="XmlNode.OuterXml"/> and parsing it into a second DOM.
+    /// </summary>
+    internal static XdmDocument ConvertNodeToXdm(XmlNode root, XdmInMemoryStore store, string? documentUri = null)
+    {
+        var docId = store.NextId();
+        var children = new List<NodeId>(1);
+        var docElementId = NodeId.None;
+        var effectiveDocUri = documentUri ?? root.BaseURI;
+        if (root.NodeType is not (XmlNodeType.Text or XmlNodeType.Whitespace
+            or XmlNodeType.SignificantWhitespace or XmlNodeType.CDATA))
+        {
+            var child = ConvertXmlNode(root, store, docId, new DocumentId(1), effectiveDocUri);
+            if (child != null)
+            {
+                children.Add(child.Id);
+                if (child is XdmElement)
+                    docElementId = child.Id;
+            }
+        }
+
+        var document = new XdmDocument
+        {
+            StringValueResolver = store.StringValueResolver,
+            Id = docId,
+            Document = new DocumentId(1),
+            Parent = NodeId.None,
+            DocumentElement = docElementId,
+            DocumentUri = documentUri ?? root.BaseURI,
+            Children = children,
+            DocumentElementLocalName = root is XmlElement element ? element.LocalName : null,
+            _stringValue = root.NodeType == XmlNodeType.Element ? root.InnerText : "",
+        };
+        store.Register(document);
+        return document;
+    }
+
+    /// <summary>
     /// What an element of an <see cref="XmlDocument"/> gives its children in <see cref="ConvertXmlNode"/>:
     /// its in-scope namespaces in the order of <c>GetNamespacesInScope(XmlNamespaceScope.All)</c>, less
     /// <c>xml</c>, and its <see cref="XmlNode.BaseURI"/>. System.Xml computes both by walking the

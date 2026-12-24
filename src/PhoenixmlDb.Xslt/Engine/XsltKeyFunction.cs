@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Xml;
 using PhoenixmlDb.Core;
@@ -22,6 +23,7 @@ namespace PhoenixmlDb.Xslt.Engine;
 internal sealed class XsltKeyFunction : PhoenixmlDb.XQuery.Ast.XQueryFunction
 {
     private readonly DefaultXsltExecutionContext _context;
+    private static readonly ConditionalWeakTable<DefaultXsltExecutionContext, KeyIndexCache> s_indexCaches = new();
     [ThreadStatic]
     private static HashSet<string>? _keysBeingBuilt;
 
@@ -133,76 +135,26 @@ internal sealed class XsltKeyFunction : PhoenixmlDb.XQuery.Ast.XQueryFunction
                 searchRoot = _context.FindDocumentForNode(contextNode);
             }
 
-            // Collect candidate nodes from the search root
-            var candidates = new List<XdmNode>();
-            if (searchRoot != null)
-            {
-                // For 3-arg key(), include the search root itself (it's part of its own subtree)
-                if (isSubtreeScoped)
-                    candidates.Add(searchRoot);
-                CollectDescendants(searchRoot, candidates);
-            }
-            else if (_context._nodeStore != null)
-                candidates.AddRange(_context._nodeStore.GetAllNodes());
+            if (searchRoot is null)
+                return Array.Empty<object>();
 
-            // Build index: match nodes and evaluate use expression
-            // Iterate all definitions for this key name (supports multiple xsl:key with same name)
-            var isComposite = keyDef.Composite;
-            var results = new List<object>();
-            var seen = new HashSet<NodeId>();
-            foreach (var node in candidates)
+            KeyIndex index;
+            if (_context.CanCacheLookupIndexes)
             {
-                foreach (var def in keyDef.AllDefinitions)
+                var cache = s_indexCaches.GetValue(_context, static _ => new KeyIndexCache());
+                var cacheKey = new KeyIndexCacheKey(searchRoot, keyDef, bcMode);
+                if (!cache.TryGetValue(cacheKey, out index!))
                 {
-                    bool defMatched;
-                    using (var mc = _context.AcquireMatchContext())
-                        defMatched = def.Match.Matches(node, mc.Value);
-                    if (defMatched)
-                    {
-                        var useValues = await EvaluateUseExpression(def, node).ConfigureAwait(false);
-                        if (isComposite)
-                        {
-                            // Composite key: all use values form a single tuple, compared componentwise
-                            if (useValues.Count == lookupTypedValues.Count)
-                            {
-                                bool allMatch = true;
-                                for (int i = 0; i < useValues.Count; i++)
-                                {
-                                    var uv = bcMode ? (object)DefaultXsltExecutionContext.StringValueOf(useValues[i]) : useValues[i];
-                                    if (!KeyValueEquals(uv, lookupTypedValues[i], collationComparer))
-                                    {
-                                        allMatch = false;
-                                        break;
-                                    }
-                                }
-                                if (allMatch && seen.Add(node.Id))
-                                    results.Add(node);
-                            }
-                        }
-                        else
-                        {
-                            // Non-composite: each use value is a separate key
-                            foreach (var rawUv in useValues)
-                            {
-                                var uv = bcMode ? (object)DefaultXsltExecutionContext.StringValueOf(rawUv) : rawUv;
-                                foreach (var lv in lookupTypedValues)
-                                {
-                                    if (KeyValueEquals(uv, lv, collationComparer) && seen.Add(node.Id))
-                                    {
-                                        results.Add(node);
-                                        break;
-                                    }
-                                }
-                                if (seen.Contains(node.Id))
-                                    break;
-                            }
-                        }
-                    }
-                    if (seen.Contains(node.Id))
-                        break; // already added by another definition
+                    index = await BuildIndexAsync(searchRoot, isSubtreeScoped, keyDef, bcMode, collationComparer).ConfigureAwait(false);
+                    cache.TryAdd(cacheKey, index);
                 }
             }
-            return results.Count > 0 ? results.ToArray() : Array.Empty<object>();
+            else
+            {
+                index = await BuildIndexAsync(searchRoot, isSubtreeScoped, keyDef, bcMode, collationComparer).ConfigureAwait(false);
+            }
+
+            return index.Lookup(lookupTypedValues);
         }
         finally
         {
@@ -210,6 +162,194 @@ internal sealed class XsltKeyFunction : PhoenixmlDb.XQuery.Ast.XQueryFunction
         }
     }
 
+    private async ValueTask<KeyIndex> BuildIndexAsync(
+            XdmNode searchRoot,
+            bool includeRoot,
+            PhoenixmlDb.Xslt.Ast.XsltKey keyDef,
+            bool backwardsCompatible,
+            StringComparer? collationComparer)
+    {
+        var candidates = new List<XdmNode>();
+        if (includeRoot)
+                    candidates.Add(searchRoot);
+                CollectDescendants(searchRoot, candidates);
+
+        var index = new KeyIndex(keyDef.Composite, collationComparer);
+        for (var order = 0; order < candidates.Count; order++)
+            {
+            var node = candidates[order];
+                foreach (var def in keyDef.AllDefinitions)
+                {
+                bool matches;
+                    using (var mc = _context.AcquireMatchContext())
+                    matches = def.Match.Matches(node, mc.Value);
+                if (!matches)
+                    continue;
+
+                        var useValues = await EvaluateUseExpression(def, node).ConfigureAwait(false);
+                if (keyDef.Composite)
+                            {
+                    index.Add(new CompositeKey(useValues.Select(
+                        value => NormalizeKeyValue(backwardsCompatible
+                            ? DefaultXsltExecutionContext.StringValueOf(value)
+                            : value)).ToArray()), node, order);
+                }
+                else
+                                {
+                    foreach (var value in useValues)
+                                    {
+                        index.Add(NormalizeKeyValue(backwardsCompatible
+                            ? DefaultXsltExecutionContext.StringValueOf(value)
+                            : value), node, order);
+                                    }
+                                }
+                            }
+                        }
+        return index;
+    }
+
+    private static object NormalizeKeyValue(object value)
+                        {
+        if (value is XsUntypedAtomic untyped)
+            return untyped.Value;
+        if (value is XsAnyUri uri)
+            return uri.Value;
+        if (IsNumericForKey(value))
+            return Convert.ToDouble(value, CultureInfo.InvariantCulture);
+        return value;
+    }
+
+    private sealed class KeyIndexCache
+                            {
+        private readonly Dictionary<KeyIndexCacheKey, KeyIndex> _indexes = new();
+
+        public bool TryGetValue(KeyIndexCacheKey key, out KeyIndex index) => _indexes.TryGetValue(key, out index!);
+
+        public void TryAdd(KeyIndexCacheKey key, KeyIndex index) => _indexes.TryAdd(key, index);
+    }
+
+    private readonly struct KeyIndexCacheKey(XdmNode root, Ast.XsltKey definition, bool backwardsCompatible) : IEquatable<KeyIndexCacheKey>
+                                {
+        private readonly XdmNode _root = root;
+        private readonly Ast.XsltKey _definition = definition;
+        private readonly bool _backwardsCompatible = backwardsCompatible;
+
+        public bool Equals(KeyIndexCacheKey other) =>
+            ReferenceEquals(_root, other._root)
+            && _definition.Name == other._definition.Name
+            && _definition.Composite == other._definition.Composite
+            && ReferenceEquals(_definition.PackageStylesheet, other._definition.PackageStylesheet)
+            && string.Equals(_definition.Collation, other._definition.Collation, StringComparison.Ordinal)
+            && _backwardsCompatible == other._backwardsCompatible;
+
+        public override bool Equals(object? obj) => obj is KeyIndexCacheKey other && Equals(other);
+
+        public override int GetHashCode()
+                                    {
+            var hash = new HashCode();
+            hash.Add(RuntimeHelpers.GetHashCode(_root));
+            hash.Add(_definition.Name);
+            hash.Add(_definition.Composite);
+            hash.Add(_definition.PackageStylesheet is null ? 0 : RuntimeHelpers.GetHashCode(_definition.PackageStylesheet));
+            hash.Add(_definition.Collation, StringComparer.Ordinal);
+            hash.Add(_backwardsCompatible);
+            return hash.ToHashCode();
+                                    }
+                                }
+
+    private sealed class KeyIndex
+    {
+        private readonly bool _composite;
+        private readonly KeyValueComparer _comparer;
+        private readonly Dictionary<object, List<IndexedNode>> _values;
+
+        public KeyIndex(bool composite, StringComparer? collationComparer)
+        {
+            _composite = composite;
+            _comparer = new KeyValueComparer(collationComparer);
+            _values = new Dictionary<object, List<IndexedNode>>(_comparer);
+        }
+
+        public void Add(object key, XdmNode node, int order)
+        {
+            if (key is double number && double.IsNaN(number)
+                || key is CompositeKey composite && composite.Values.Any(value => value is double n && double.IsNaN(n)))
+                return;
+            if (!_values.TryGetValue(key, out var bucket))
+                _values[key] = bucket = [];
+            if (bucket.Count == 0 || bucket[^1].Node.Id != node.Id)
+                bucket.Add(new IndexedNode(node, order));
+        }
+
+        public object?[] Lookup(IReadOnlyList<object> lookupValues)
+        {
+            List<IndexedNode>? matches = null;
+            if (_composite)
+            {
+                var key = new CompositeKey(lookupValues.Select(NormalizeKeyValue).ToArray());
+                if (_values.TryGetValue(key, out var bucket))
+                    matches = new List<IndexedNode>(bucket);
+                            }
+            else
+            {
+                foreach (var value in lookupValues)
+                {
+                    if (!_values.TryGetValue(NormalizeKeyValue(value), out var bucket))
+                        continue;
+                    matches ??= [];
+                    matches.AddRange(bucket);
+                        }
+                    }
+
+            if (matches is null || matches.Count == 0)
+                return Array.Empty<object?>();
+            matches.Sort(static (left, right) => left.Order.CompareTo(right.Order));
+            var result = new List<object?>(matches.Count);
+            NodeId previous = default;
+            foreach (var match in matches)
+            {
+                if (result.Count > 0 && match.Node.Id == previous)
+                    continue;
+                result.Add(match.Node);
+                previous = match.Node.Id;
+                }
+            return result.ToArray();
+            }
+        }
+
+    private readonly record struct IndexedNode(XdmNode Node, int Order);
+
+    private sealed class CompositeKey(object[] values)
+        {
+        public object[] Values { get; } = values;
+        }
+
+    private sealed class KeyValueComparer(StringComparer? collationComparer) : IEqualityComparer<object>
+    {
+        public new bool Equals(object? left, object? right)
+        {
+            if (left is CompositeKey lc && right is CompositeKey rc)
+                return lc.Values.Length == rc.Values.Length
+                    && lc.Values.Zip(rc.Values, (l, r) => KeyValueEquals(l, r, collationComparer)).All(static equal => equal);
+            return left is not null && right is not null && KeyValueEquals(left, right, collationComparer);
+    }
+
+        public int GetHashCode(object obj)
+        {
+            if (obj is CompositeKey composite)
+            {
+                var hash = new HashCode();
+                foreach (var value in composite.Values)
+                    hash.Add(GetHashCode(value));
+                return hash.ToHashCode();
+            }
+            if (obj is double number)
+                return number.GetHashCode();
+            if (obj is string text)
+                return (collationComparer ?? StringComparer.Ordinal).GetHashCode(text);
+            return obj.GetType().GetHashCode();
+        }
+    }
     /// <summary>
     /// Extracts individual string values from a key() argument.
     /// When the argument is a sequence, each item produces a separate lookup value.

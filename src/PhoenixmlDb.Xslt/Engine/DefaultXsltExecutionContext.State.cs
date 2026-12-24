@@ -18,6 +18,11 @@ namespace PhoenixmlDb.Xslt.Engine;
 
 internal sealed partial class DefaultXsltExecutionContext
 {
+    /// <summary>
+    /// Lookup indexes retain nodes for the duration of one transformation. Streamed nodes are
+    /// released as the reader advances, so those transient stores must not be indexed.
+    /// </summary>
+    internal bool CanCacheLookupIndexes => !_isStreamingExecution && _activeStreamingProcessor == null;
 
     /// <summary>
     /// Sentinel stamped on <see cref="XdmNode.CopySourceBaseUri"/> of a COPIED DOCUMENT node
@@ -1553,6 +1558,34 @@ internal sealed partial class DefaultXsltExecutionContext
     private Func<string, XdmNode?>? _matchCtxDocPatternEvaluator;
 
     private Func<object, IReadOnlyList<object>>? _matchCtxTreeNodesInDocumentOrder;
+
+    private Func<ParenthesizedPositionalPattern, object, XsltContext, (int, int)?>? _matchCtxPositionalPatternComputer;
+
+    private readonly Dictionary<PositionalPatternCacheKey, Dictionary<NodeId, (int Position, int Size)>>
+        _positionalPatternCaches = new();
+
+    private readonly Dictionary<XdmNode, List<object>> _treeNodeLists = new(
+        System.Collections.Generic.ReferenceEqualityComparer.Instance);
+
+    private readonly struct PositionalPatternCacheKey(
+        ParenthesizedPositionalPattern pattern,
+        XdmNode root) : IEquatable<PositionalPatternCacheKey>
+    {
+        private readonly ParenthesizedPositionalPattern _pattern = pattern;
+        private readonly XdmNode _root = root;
+
+        public bool Equals(PositionalPatternCacheKey other)
+            => ReferenceEquals(_pattern, other._pattern)
+               && ReferenceEquals(_root, other._root);
+
+        public override bool Equals(object? obj) =>
+            obj is PositionalPatternCacheKey other && Equals(other);
+
+        public override int GetHashCode() =>
+            HashCode.Combine(
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_pattern),
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_root));
+    }
 
 
     // Pool of XsltContext instances. Each call to AcquireMatchContext pops one

@@ -35,6 +35,10 @@ internal sealed class TemplateIndex
     // thread, so nothing in it is written after construction: this was a cache filled on first
     // use, and two transformations could fill it at once.
     private readonly Dictionary<QName, List<XsltTemplate>> _mergedModeTemplates = new();
+    private TemplateCandidates _defaultCandidates = null!;
+    private TemplateCandidates _allModeCandidates = null!;
+    private readonly Dictionary<QName, TemplateCandidates> _modeCandidates = new();
+    private readonly Dictionary<QName, TemplateCandidates> _mergedModeCandidates = new();
 
     /// <summary>Maps templates to their owning TemplateIndex for apply-imports module scoping.</summary>
     private readonly Dictionary<XsltTemplate, TemplateIndex> _templateOwners = new();
@@ -148,6 +152,13 @@ internal sealed class TemplateIndex
                 _mergedModeTemplates[mode] = merged;
             }
         }
+
+        _defaultCandidates = new TemplateCandidates(_defaultModeTemplates);
+        _allModeCandidates = new TemplateCandidates(_allModeTemplates);
+        foreach (var (mode, modeTemplates) in _templatesByMode)
+            _modeCandidates[mode] = new TemplateCandidates(modeTemplates);
+        foreach (var (mode, mergedTemplates) in _mergedModeTemplates)
+            _mergedModeCandidates[mode] = new TemplateCandidates(mergedTemplates);
     }
 
     /// <summary>
@@ -378,27 +389,27 @@ internal sealed class TemplateIndex
     {
         // Treat unnamed/default mode (empty string QName) same as null — use default mode templates
         var isDefaultMode = !mode.HasValue || mode.Value.LocalName.Length == 0;
-        List<XsltTemplate> templates;
+        TemplateCandidates candidates;
         if (!isDefaultMode && _templatesByMode.TryGetValue(mode!.Value, out var modeTemplates))
         {
             // The mode's rules merged with the #all rules, sorted by priority (built in the constructor)
-            templates = _allModeTemplates.Count > 0 ? _mergedModeTemplates[mode.Value] : modeTemplates;
+            candidates = _allModeTemplates.Count > 0 ? _mergedModeCandidates[mode.Value] : _modeCandidates[mode.Value];
         }
         else if (!isDefaultMode && _allModeTemplates.Count > 0)
         {
             // No mode-specific templates, but #all templates apply
-            templates = _allModeTemplates;
+            candidates = _allModeCandidates;
         }
         else if (!isDefaultMode)
         {
             // Named mode with no matching templates — don't fall back to
             // default mode. Per XSLT spec, modes are separate matching
             // contexts; return null to trigger built-in template rules.
-            templates = _allModeTemplates; // empty if no #all templates
+            candidates = _allModeCandidates; // empty if no #all templates
         }
         else
         {
-            templates = _defaultModeTemplates;
+            candidates = _defaultCandidates;
         }
 
         var pastAfter = after == null;
@@ -407,24 +418,9 @@ internal sealed class TemplateIndex
         // represent one template rule). Without explicit priority, each
         // alternative is a separate rule per XSLT 3.0 §6.6.
         var skipUnionGroup = (after?.Priority.HasValue == true) ? after.UnionGroupId : null;
-        foreach (var template in templates)
-        {
-            if (!pastAfter)
-            {
-                if (ReferenceEquals(template, after))
-                    pastAfter = true;
-                continue;
-            }
-
-            // Skip remaining alternatives of the same union pattern (same template rule body)
-            if (skipUnionGroup != null && template.UnionGroupId == skipUnionGroup)
-                continue;
-
-            if (template.Match!.Matches(node, context))
-            {
-                return template;
-            }
-        }
+        var matched = candidates.Find(node, context, after, skipUnionGroup, ref pastAfter);
+        if (matched != null)
+            return matched;
 
         // Search imported stylesheets (lower precedence, in reverse order per XSLT spec)
         // If we haven't passed 'after' yet, carry it through imports
@@ -440,5 +436,116 @@ internal sealed class TemplateIndex
         }
 
         return null;
+    }
+
+    private sealed class TemplateCandidates
+    {
+        private readonly List<Candidate> _general = [];
+        private readonly Dictionary<NodeKey, List<Candidate>> _specific = new();
+
+        public TemplateCandidates(List<XsltTemplate> templates)
+        {
+            for (var order = 0; order < templates.Count; order++)
+            {
+                var candidate = new Candidate(templates[order], order);
+                var keys = BucketKeys(templates[order].Match);
+                if (keys is null)
+                {
+                    _general.Add(candidate);
+                    continue;
+                }
+                foreach (var key in keys)
+        {
+                    if (!_specific.TryGetValue(key, out var bucket))
+                        _specific[key] = bucket = [];
+                    bucket.Add(candidate);
+                }
+            }
+        }
+
+        public XsltTemplate? Find(
+            object node,
+            XsltContext context,
+            XsltTemplate? after,
+            object? skipUnionGroup,
+            ref bool pastAfter)
+        {
+            _specific.TryGetValue(NodeKeyOf(node), out var specific);
+            var generalIndex = 0;
+            var specificIndex = 0;
+            while (generalIndex < _general.Count || specific is not null && specificIndex < specific.Count)
+            {
+                Candidate candidate;
+                if (specific is null || specificIndex >= specific.Count)
+                    candidate = _general[generalIndex++];
+                else if (generalIndex >= _general.Count)
+                    candidate = specific[specificIndex++];
+                else if (_general[generalIndex].Order < specific[specificIndex].Order)
+                    candidate = _general[generalIndex++];
+                else
+                    candidate = specific[specificIndex++];
+
+                var template = candidate.Template;
+            if (!pastAfter)
+            {
+                if (ReferenceEquals(template, after))
+                    pastAfter = true;
+                continue;
+            }
+            if (skipUnionGroup != null && template.UnionGroupId == skipUnionGroup)
+                continue;
+            if (template.Match!.Matches(node, context))
+                return template;
+            }
+            return null;
+        }
+
+        private static IReadOnlyList<NodeKey>? BucketKeys(XsltPattern? pattern)
+        {
+            if (pattern is not PathPattern path || path.Steps.Count == 0)
+                return null;
+            var step = path.Steps[^1];
+            var local = step.NodeTest switch
+            {
+                NameTest { LocalName: not "*" } named => named.LocalName,
+                KindTest { Name.LocalName: not "*" } kind => kind.Name.LocalName,
+                _ => null,
+            };
+            if (local is null)
+        return null;
+
+            if (step.NodeTest is KindTest exactKind)
+                return [new NodeKey(exactKind.Kind, local)];
+            return step.Axis switch
+            {
+                Axis.Attribute => [new NodeKey(XdmNodeKind.Attribute, local)],
+                Axis.Child or Axis.Descendant or Axis.DescendantOrSelf =>
+                    [new NodeKey(XdmNodeKind.Element, local)],
+                Axis.Self =>
+                [
+                    new NodeKey(XdmNodeKind.Element, local),
+                    new NodeKey(XdmNodeKind.Attribute, local),
+                    new NodeKey(XdmNodeKind.ProcessingInstruction, local),
+                    new NodeKey(XdmNodeKind.Namespace, local),
+                ],
+                _ => null,
+            };
+        }
+
+        private static NodeKey NodeKeyOf(object node) => node switch
+        {
+            XdmElement element => new NodeKey(XdmNodeKind.Element, element.LocalName),
+            XdmAttribute attribute => new NodeKey(XdmNodeKind.Attribute, attribute.LocalName),
+            XdmProcessingInstruction pi => new NodeKey(XdmNodeKind.ProcessingInstruction, pi.Target),
+            XdmNamespace ns => new NodeKey(XdmNodeKind.Namespace, ns.Prefix),
+            XdmDocument => new NodeKey(XdmNodeKind.Document, ""),
+            XdmText => new NodeKey(XdmNodeKind.Text, ""),
+            XdmComment => new NodeKey(XdmNodeKind.Comment, ""),
+            _ => new NodeKey(XdmNodeKind.None, ""),
+        };
+
+        private readonly record struct Candidate(XsltTemplate Template, int Order);
+
+        private readonly record struct NodeKey(XdmNodeKind Kind, string LocalName);
     }
 }

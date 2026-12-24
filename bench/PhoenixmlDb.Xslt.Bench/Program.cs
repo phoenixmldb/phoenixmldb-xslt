@@ -121,6 +121,12 @@ if (args.Length > 0 && args[0] == "scaling-check")
     return 0;
 }
 
+if (args.Length > 0 && args[0] == "perf-gate")
+{
+    await PerformanceRegressionGate.RunAsync();
+    return 0;
+}
+
 // "apply" → ApplyTimeBenchmarks: the time to apply a compiled, validator-shaped stylesheet.
 // It runs in-process, on the runtime of this build (run the net8.0 and net10.0 builds in turn),
 // so that BenchmarkDotNet does not generate and rebuild a child project. The remaining

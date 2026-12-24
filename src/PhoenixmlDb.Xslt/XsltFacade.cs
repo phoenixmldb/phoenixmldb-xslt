@@ -1622,19 +1622,23 @@ public sealed class XsltTransformer
     {
         try
         {
-            // Wrap in a synthetic root so multi-element fragments parse, then extract
-            // the first child as the result document element.
             var doc = new System.Xml.XmlDocument { PreserveWhitespace = true };
+            try
+            {
+                doc.LoadXml(xml);
+                return Engine.XsltTransformEngine.ConvertToXdm(doc, store);
+            }
+            catch (System.Xml.XmlException)
+            {
+                // A sequence constructor can produce a fragment rather than one document
+                // element. Preserve the historical first-child behavior without serializing
+                // and reparsing that child.
             doc.LoadXml($"<_root_>{xml}</_root_>");
             var firstChild = doc.DocumentElement?.FirstChild;
-            if (firstChild == null)
-                return null;
-
-            // Re-load just the first child as a standalone document so ConvertToXdm
-            // produces a clean XdmDocument with that element as document-element.
-            var inner = new System.Xml.XmlDocument { PreserveWhitespace = true };
-            inner.LoadXml(firstChild.OuterXml);
-            return Engine.XsltTransformEngine.ConvertToXdm(inner, store);
+                return firstChild == null
+                    ? null
+                    : Engine.XsltTransformEngine.ConvertNodeToXdm(firstChild, store);
+            }
         }
         catch (System.Xml.XmlException)
         {
@@ -2129,7 +2133,9 @@ internal sealed class XQueryExpressionParser : ITypeNamespaceAwareExpressionPars
     // The flag arrived in PhoenixmlDb.XQuery 1.6.7, which this now pins.
     private readonly XQueryParserFacade _parser = new()
     {
-        AllowNamespaceAxis = true, AllowRawAmpersand = true, NormalizeLineEndings = false
+        AllowNamespaceAxis = true,
+        AllowRawAmpersand = true,
+        NormalizeLineEndings = false
     };
 
     public XQueryExpression Parse(string expression)

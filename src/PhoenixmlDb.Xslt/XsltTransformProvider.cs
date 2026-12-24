@@ -903,19 +903,26 @@ public sealed class XsltTransformProvider : ITransformProvider
         {
             try
             {
-                var xmlDoc = new XmlDocument { PreserveWhitespace = true };
-                xmlDoc.LoadXml(xml);
-
-                // The tree is built as fn:parse-xml builds it, in the calling query: it stops on
-                // the query's cancellation.
                 cancellationToken.ThrowIfCancellationRequested();
                 return ValueTask.FromResult<object?>(ParseResultDocument(xml, builder, resultBaseUri, policy, moduleLocation, cancellationToken));
             }
+            catch (PhoenixmlDb.XQuery.Functions.XQueryException ex) when (ex.ErrorCode == "FODC0006")
+            {
+                // The legacy first pass used XmlDocument.LoadXml to distinguish an ordinary
+                // serialization string from XML that XmlReader's stricter fn:parse-xml validation
+                // refuses (for example an invalid character reference or a blocked external DTD).
+                // Run that compatibility probe only on failure; normal document results now parse once.
+                var probe = new XmlDocument { PreserveWhitespace = true };
+                try
+                {
+                    probe.LoadXml(xml);
+                    throw;
+                }
             catch (XmlException)
             {
-                // Not well-formed XML — return as string
                 return ValueTask.FromResult<object?>(xml);
             }
+        }
         }
 
         // No node builder — return serialized string

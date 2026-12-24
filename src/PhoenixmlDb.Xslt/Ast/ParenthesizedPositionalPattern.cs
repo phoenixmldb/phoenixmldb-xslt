@@ -31,9 +31,24 @@ public sealed class ParenthesizedPositionalPattern : XsltPattern
         if (context.PredicateEvaluator == null || context.TreeNodesInDocumentOrder == null)
             return true; // no way to build the sequence — accept the inner match
 
-        // Build the document-order sequence of all nodes in the tree that match the inner
-        // pattern, and locate the target within it.
-        int position = 0, size = 0;
+        int position;
+        int size;
+        if (context.PositionalPatternComputer is { } computer
+            && computer(this, node, context) is { } cached)
+        {
+            (position, size) = cached;
+            context.MatchedNode = node;
+            foreach (var predicate in Predicates)
+            {
+                if (!context.PredicateEvaluator(node, predicate, position, size, node))
+                    return false;
+            }
+            return true;
+        }
+
+        // Fallback for contexts without a transform-owned cache.
+        position = 0;
+        size = 0;
         foreach (var candidate in context.TreeNodesInDocumentOrder(node))
         {
             if (!Inner.Matches(candidate, context))
