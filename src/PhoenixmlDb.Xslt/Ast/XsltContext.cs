@@ -107,4 +107,10 @@ public class XsltContext
     /// <c>(doc/descendant::foo)[2]</c>. Null when no node store is available.
     /// </summary>
     public Func<object, IReadOnlyList<object>>? TreeNodesInDocumentOrder { get; set; }
+
+    /// <summary>
+    /// Computes position and sequence size for a parenthesized positional pattern. The transform
+    /// context may cache the inner-pattern result for the entire tree.
+    /// </summary>
+    public Func<ParenthesizedPositionalPattern, object, XsltContext, (int position, int size)?>? PositionalPatternComputer { get; set; }
 }

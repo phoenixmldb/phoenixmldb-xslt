@@ -58,6 +58,26 @@ public class KeyLookupBenchmark : ScalingBenchmark
         """, $"<data>{Items(Nodes)}</data>", Lookups.ToString(CultureInfo.InvariantCulture));
 }
 
+/// <summary>id() called many times against a document whose IDs all resolve.</summary>
+public class IdLookupBenchmark : ScalingBenchmark
+{
+    [Params(100, 1000)]
+    public int Nodes { get; set; }
+
+    [Params(100, 1000)]
+    public int Lookups { get; set; }
+
+    [GlobalSetup]
+    public void Setup() => Prepare($$"""
+        <xsl:template match="/">
+          <xsl:value-of select="sum(for $i in 1 to {{Lookups}} return count(id('id' || string(($i - 1) mod {{Nodes}} + 1))))"/>
+        </xsl:template>
+        """, $"<data>{IdItems(Nodes)}</data>", Lookups.ToString(CultureInfo.InvariantCulture));
+
+    private static string IdItems(int count)
+        => string.Concat(Enumerable.Range(1, count).Select(i => $"<item xml:id=\"id{i}\"/>"));
+}
+
 /// <summary>Match patterns with a position: among siblings, descendants, and all selected nodes.</summary>
 public class PositionalPatternBenchmark : ScalingBenchmark
 {
@@ -118,7 +138,7 @@ public class TypedBodyBenchmark : ScalingBenchmark
 public static class ScalingBenchmarks
 {
     internal static readonly Type[] Types =
-        [typeof(KeyLookupBenchmark), typeof(PositionalPatternBenchmark), typeof(TemplateLookupBenchmark), typeof(TypedBodyBenchmark)];
+        [typeof(KeyLookupBenchmark), typeof(IdLookupBenchmark), typeof(PositionalPatternBenchmark), typeof(TemplateLookupBenchmark), typeof(TypedBodyBenchmark)];
 
     public static void Check()
     {
@@ -126,7 +146,10 @@ public static class ScalingBenchmarks
         foreach (var nodes in new[] { 100, 1000 })
         {
             foreach (var lookups in new[] { 100, 1000 })
+            {
                 Run(new KeyLookupBenchmark { Nodes = nodes, Lookups = lookups }.Setup);
+                Run(new IdLookupBenchmark { Nodes = nodes, Lookups = lookups }.Setup);
+            }
             foreach (var rules in new[] { 10, 100 })
                 Run(new TemplateLookupBenchmark { Rules = rules, Nodes = nodes }.Setup);
             Run(new TypedBodyBenchmark { Bodies = nodes }.Setup);

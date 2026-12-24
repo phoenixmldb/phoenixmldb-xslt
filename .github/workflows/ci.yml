@@ -166,6 +166,7 @@ jobs:
           dotnet test tests/PhoenixmlDb.Xslt.Tests -c Release -p:EnableAppHostPackDownload=true
           dotnet test tests/PhoenixmlDb.Xslt.LanguageServer.Tests -c Release -p:EnableAppHostPackDownload=true
           dotnet test tests/PhoenixmlDb.Xslt.Cli.Tests -c Release -p:EnableAppHostPackDownload=true
+          dotnet run --project bench/PhoenixmlDb.Xslt.Bench -f net11.0 -c Release -- perf-gate
 
   # The same build and tests on SDK 10. global.json pins SDK 11; this job repoints it, so the
   # projects build net8.0;net10.0 alone (Directory.Build.props adds net11.0 only on SDK 11). It proves

@@ -3614,7 +3614,8 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
             // Prefixes declared outside the content are of no interest here.
             var names = new System.Xml.XmlNamespaceManager(new System.Xml.NameTable());
             using var reader = new System.Xml.XmlTextReader(content, System.Xml.XmlNodeType.Element,
-                new System.Xml.XmlParserContext(null, names, null, System.Xml.XmlSpace.None)) { Namespaces = false, DtdProcessing = System.Xml.DtdProcessing.Ignore, XmlResolver = null };
+                new System.Xml.XmlParserContext(null, names, null, System.Xml.XmlSpace.None))
+            { Namespaces = false, DtdProcessing = System.Xml.DtdProcessing.Ignore, XmlResolver = null };
             while (reader.Read())
             {
                 if (reader.Depth != 0)
@@ -4715,6 +4716,7 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
             _matchCtxVariablePatternEvaluator = EvaluateVariablePattern;
             _matchCtxDocPatternEvaluator = EvaluateDocPattern;
             _matchCtxTreeNodesInDocumentOrder = EnumerateTreeNodesInDocumentOrder;
+            _matchCtxPositionalPatternComputer = ComputeParenthesizedPatternPosition;
         }
     }
 
@@ -4726,9 +4728,9 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
     /// </summary>
     private List<object> EnumerateTreeNodesInDocumentOrder(object node)
     {
-        var result = new List<object>();
         if (node is not XdmNode start || _nodeStore == null)
         {
+            var result = new List<object>();
             if (node != null) result.Add(node);
             return result;
         }
@@ -4742,19 +4744,77 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
             root = parent;
         }
 
+        if (CanCacheLookupIndexes && _treeNodeLists.TryGetValue(root, out var cached))
+            return cached;
+
+        var treeNodes = new List<object>();
         void Walk(XdmNode n)
         {
-            result.Add(n);
+            treeNodes.Add(n);
             if (n is XdmElement elem)
             {
                 foreach (var attr in _nodeStore.GetAttributes(elem))
-                    result.Add(attr);
+                    treeNodes.Add(attr);
             }
             foreach (var child in _nodeStore.GetChildren(n))
                 Walk(child);
         }
         Walk(root);
-        return result;
+        if (CanCacheLookupIndexes)
+            _treeNodeLists[root] = treeNodes;
+        return treeNodes;
+    }
+
+    private (int Position, int Size)? ComputeParenthesizedPatternPosition(
+        ParenthesizedPositionalPattern pattern, object node, XsltContext context)
+    {
+        if (node is not XdmNode xdm || _nodeStore == null)
+            return null;
+
+        XdmNode root = xdm;
+        while (root.Parent is { } pid && pid != NodeId.None)
+        {
+            if (_nodeStore.GetNode(pid) is not { } parent)
+                break;
+            root = parent;
+        }
+
+        if (!CanCacheLookupIndexes)
+            return ComputeUncachedParenthesizedPosition(pattern, node, context);
+
+        var key = new PositionalPatternCacheKey(pattern, root);
+        if (!_positionalPatternCaches.TryGetValue(key, out var positions))
+        {
+            var matches = new List<XdmNode>();
+            foreach (var candidate in EnumerateTreeNodesInDocumentOrder(root))
+            {
+                if (candidate is XdmNode candidateNode && pattern.Inner.Matches(candidateNode, context))
+                    matches.Add(candidateNode);
+            }
+            positions = new Dictionary<NodeId, (int Position, int Size)>(matches.Count);
+            for (var i = 0; i < matches.Count; i++)
+                positions.TryAdd(matches[i].Id, (i + 1, matches.Count));
+            _positionalPatternCaches[key] = positions;
+        }
+
+        return positions.TryGetValue(xdm.Id, out var position) ? position : null;
+    }
+
+    private static (int Position, int Size)? ComputeUncachedParenthesizedPosition(
+        ParenthesizedPositionalPattern pattern, object node, XsltContext context)
+    {
+        var position = 0;
+        var size = 0;
+        foreach (var candidate in context.TreeNodesInDocumentOrder!(node))
+        {
+            if (!pattern.Inner.Matches(candidate, context))
+                continue;
+            size++;
+            if (ReferenceEquals(candidate, node)
+                || candidate is XdmNode cn && node is XdmNode tn && cn.Id == tn.Id && cn.Id != NodeId.None)
+                position = size;
+        }
+        return position == 0 ? null : (position, size);
     }
 
 
@@ -4776,6 +4836,7 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
         ctx.VariablePatternEvaluator = _matchCtxVariablePatternEvaluator;
         ctx.DocPatternEvaluator = _matchCtxDocPatternEvaluator;
         ctx.TreeNodesInDocumentOrder = _matchCtxTreeNodesInDocumentOrder;
+        ctx.PositionalPatternComputer = _matchCtxPositionalPatternComputer;
         return new MatchContextLease(this, ctx);
     }
 
@@ -4813,6 +4874,7 @@ internal sealed partial class DefaultXsltExecutionContext : XsltExecutionContext
             VariablePatternEvaluator = _matchCtxVariablePatternEvaluator,
             DocPatternEvaluator = _matchCtxDocPatternEvaluator,
             TreeNodesInDocumentOrder = _matchCtxTreeNodesInDocumentOrder,
+            PositionalPatternComputer = _matchCtxPositionalPatternComputer,
         };
     }
 

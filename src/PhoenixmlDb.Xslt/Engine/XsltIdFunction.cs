@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text;
 using System.Xml;
+using System.Runtime.CompilerServices;
 using PhoenixmlDb.Core;
 using PhoenixmlDb.Xdm;
 using PhoenixmlDb.Xdm.Nodes;
@@ -23,6 +24,7 @@ namespace PhoenixmlDb.Xslt.Engine;
 internal sealed class XsltIdFunction : PhoenixmlDb.XQuery.Ast.XQueryFunction
 {
     private readonly DefaultXsltExecutionContext _context;
+    private static readonly ConditionalWeakTable<XdmDocument, IdIndex> s_indexes = new();
     public XsltIdFunction(DefaultXsltExecutionContext context) => _context = context;
 
     public override QName Name => new(PhoenixmlDb.XQuery.Functions.FunctionNamespaces.Fn, "id");
@@ -60,9 +62,8 @@ internal sealed class XsltIdFunction : PhoenixmlDb.XQuery.Ast.XQueryFunction
         if (idValues.Count == 0)
             return Array.Empty<object?>();
 
-        var results = new List<object?>();
-        WalkForIds(doc, idValues, results, store);
-        return results.ToArray();
+        var index = s_indexes.GetValue(doc, static _ => new IdIndex());
+        return index.Lookup(idValues, doc, store);
     }
 
     // XML whitespace: the separators fn:id tokenizes on, and what ID normalization strips.
@@ -108,43 +109,87 @@ internal sealed class XsltIdFunction : PhoenixmlDb.XQuery.Ast.XQueryFunction
         }
     }
 
-    private static void WalkForIds(XdmNode node, HashSet<string> ids, List<object?> results,
-        XdmInMemoryStore store)
+    private sealed class IdIndex
+    {
+        private readonly object _gate = new();
+        private XdmInMemoryStore? _store;
+        private Dictionary<string, List<(XdmElement Element, int Order)>>? _values;
+
+        public object?[] Lookup(HashSet<string> ids, XdmDocument doc, XdmInMemoryStore store)
+        {
+            lock (_gate)
+            {
+                if (!ReferenceEquals(_store, store))
+                {
+                    _store = store;
+                    _values = new(StringComparer.Ordinal);
+                    var order = 0;
+                    Walk(doc, store, _values, ref order);
+                }
+
+                List<(XdmElement Element, int Order)>? matches = null;
+                foreach (var id in ids)
+                {
+                    if (_values!.TryGetValue(id, out var bucket))
+                    {
+                        matches ??= [];
+                        matches.AddRange(bucket);
+                    }
+                }
+                if (matches is null || matches.Count == 0)
+                    return Array.Empty<object?>();
+
+                matches.Sort(static (left, right) => left.Order.CompareTo(right.Order));
+                var result = new List<object?>(matches.Count);
+                var previous = -1;
+                foreach (var match in matches)
+                {
+                    if (match.Order == previous)
+                        continue;
+                    result.Add(match.Element);
+                    previous = match.Order;
+                }
+                return result.ToArray();
+            }
+        }
+
+        private static void Walk(
+            XdmNode node,
+            XdmInMemoryStore store,
+            Dictionary<string, List<(XdmElement Element, int Order)>> values,
+            ref int order)
     {
         if (node is XdmElement elem)
         {
-            var added = false;
-            foreach (var attr in store.GetAttributes(elem))
+                var elementOrder = order++;
+                var added = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var attr in store.EnumerateAttributes(elem))
             {
-                // xml:id is an ID wherever it is (xml:id §4), however the tree holding it was
-                // built; a temporary tree's xml:id was not marked, and id() missed it.
                 var isId = attr.IsId || (attr.Namespace == NamespaceId.Xml && attr.LocalName == "id");
-                if (isId && ids.Contains(NormalizeIdValue(attr.Value)))
-                {
-                    results.Add(elem);
-                    added = true;
-                    break; // Only add the element once
+                    if (isId)
+                        added.Add(NormalizeIdValue(attr.Value));
                 }
+                if (elem.IsIdContent)
+                    added.Add(NormalizeIdValue(elem.StringValue));
+                foreach (var id in added)
+                {
+                    if (!values.TryGetValue(id, out var bucket))
+                        values[id] = bucket = [];
+                    bucket.Add((elem, elementOrder));
             }
-            // An element whose content is an ID (a validated element of type xs:ID) is found by
-            // the ID it holds (F&O 3.1 §14.5.2); element-with-id() gives its parent instead.
-            // Only ID attributes were looked at.
-            if (!added && elem.IsIdContent && ids.Contains(NormalizeIdValue(elem.StringValue)))
-                results.Add(elem);
             foreach (var childId in elem.Children)
             {
-                var child = store.GetNode(childId);
-                if (child != null)
-                    WalkForIds(child, ids, results, store);
+                    if (store.GetNode(childId) is { } child)
+                        Walk(child, store, values, ref order);
             }
         }
-        else if (node is XdmDocument doc)
+            else if (node is XdmDocument document)
         {
-            foreach (var childId in doc.Children)
+                foreach (var childId in document.Children)
             {
-                var child = store.GetNode(childId);
-                if (child != null)
-                    WalkForIds(child, ids, results, store);
+                    if (store.GetNode(childId) is { } child)
+                        Walk(child, store, values, ref order);
+                }
             }
         }
     }
