@@ -69,7 +69,7 @@ internal static class RoamingAxisDetector
             // grounded. Only the expression that selects is evaluated with the template's focus.
             var selectOnly = node is XsltForEach or XsltForEachGroup or XsltIterate or XsltAnalyzeString
                 or XsltPerformSort or XsltForEachMember or XsltMerge or XsltSourceDocument;
-            foreach (var property in node.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            foreach (var property in AotAstReflection.PublicProperties(node))
             {
                 if (property.GetIndexParameters().Length > 0)
                     continue;

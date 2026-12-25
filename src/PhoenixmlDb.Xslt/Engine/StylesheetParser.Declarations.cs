@@ -1312,20 +1312,20 @@ public sealed partial class StylesheetParser
         // package top-level components default to private (the parser's public default is a
         // workaround for non-package modules, so it must not be treated as "exposed" here).
         static bool ExplicitlyExposed(string? visAttr) => visAttr is "public" or "final";
-        foreach (var (fkey, func) in packageStylesheet.Functions)
+        foreach (var ((name, arity), func) in packageStylesheet.Functions)
         {
             if (ExplicitlyExposed(func.VisibilityAttr))
-                stylesheet.UsedComponentSymbols.Add(("F", fkey.Item1, fkey.Item2));
+                stylesheet.UsedComponentSymbols.Add((Kind: "F", Name: name, Arity: arity));
         }
         foreach (var variable in packageStylesheet.Variables)
         {
             if (ExplicitlyExposed(variable.VisibilityAttr))
-                stylesheet.UsedComponentSymbols.Add(("V", variable.Name, 0));
+                stylesheet.UsedComponentSymbols.Add((Kind: "V", Name: variable.Name, Arity: 0));
         }
         foreach (var (modeKey, mode) in packageStylesheet.Modes)
         {
             if (ExplicitlyExposed(mode.VisibilityAttr))
-                stylesheet.UsedComponentSymbols.Add(("M", modeKey, 0));
+                stylesheet.UsedComponentSymbols.Add((Kind: "M", Name: modeKey, Arity: 0));
         }
         // Named templates too (override-t-008/-009): redeclaring a used package's public
         // template outside xsl:override is XTSE3050 like any other component, and was silently
@@ -1337,7 +1337,7 @@ public sealed partial class StylesheetParser
         {
             if (boundaryExposedTemplates.Contains(templateName)
                 && usedTemplate.Visibility is Ast.Visibility.Public or Ast.Visibility.Final)
-                stylesheet.UsedComponentSymbols.Add(("T", templateName, 0));
+                stylesheet.UsedComponentSymbols.Add((Kind: "T", Name: templateName, Arity: 0));
         }
 
         // Merge visible (public/final) components into the consuming stylesheet at lower precedence

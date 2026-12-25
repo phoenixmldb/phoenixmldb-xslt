@@ -322,7 +322,7 @@ internal static class StreamedScopeEscapeDetector
                 _ => null,
             } is { } absorbed && IsClimbing(absorbed))
             return search.Found(absorbed, where);
-        foreach (var property in node.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        foreach (var property in AotAstReflection.PublicProperties(node))
         {
             if (property.GetIndexParameters().Length > 0)
                 continue;
