@@ -254,7 +254,7 @@ internal static class StrictStreamability
                 Posture.Striding, InStreamedScope: true, BySpec: true, Functions: stylesheet.Functions, Stylesheet: stylesheet)).Posture == Posture.Grounded;
         if (node is XsltForEachGroup nested)
             group = nested;
-        foreach (var property in node.GetType().GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+        foreach (var property in AotAstReflection.PublicProperties(node))
         {
             if (property.GetIndexParameters().Length == 0)
                 CollectGroups(property.GetValue(node), group, stylesheet, seen, found);
@@ -292,7 +292,7 @@ internal static class StrictStreamability
             return;
         if (node is XsltSourceDocument { Streamable: true } document)
             found.Add(document);
-        foreach (var property in node.GetType().GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+        foreach (var property in AotAstReflection.PublicProperties(node))
         {
             if (property.GetIndexParameters().Length == 0)
                 Collect(property.GetValue(node), seen, found);

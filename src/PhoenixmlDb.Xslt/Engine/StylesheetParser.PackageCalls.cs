@@ -191,7 +191,7 @@ public sealed partial class StylesheetParser
             if (ns is null || !(ns.StartsWith("PhoenixmlDb.Xslt.Ast", StringComparison.Ordinal)
                     || ns.StartsWith("PhoenixmlDb.XQuery.Ast", StringComparison.Ordinal)))
                 return;
-            foreach (var property in node.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            foreach (var property in AotAstReflection.PublicProperties(node))
             {
                 if (property.GetIndexParameters().Length != 0)
                     continue;

@@ -166,7 +166,7 @@ public sealed partial class XsltTransformEngine
                 continue;
             if (!DocLevelWholeInputBuffer(new XsltSequenceConstructor { Instructions = [instruction], Location = instruction.Location }, stylesheet))
                 continue;
-            foreach (var property in instruction.GetType().GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+            foreach (var property in AotAstReflection.PublicProperties(instruction))
             {
                 if (property.PropertyType == typeof(XsltSequenceConstructor) && property.GetIndexParameters().Length == 0
                     && property.GetValue(instruction) is XsltSequenceConstructor inner

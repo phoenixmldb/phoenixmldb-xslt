@@ -188,7 +188,7 @@ internal static class StreamedBodyShape
                         return true;
                 return false;
             case XsltInstruction or XsltWhen or XsltWithParam or XsltSort or XsltParam:
-                foreach (var property in node.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+                foreach (var property in AotAstReflection.PublicProperties(node))
                     if (property.GetIndexParameters().Length == 0 && ContainsApplyTemplates(property.GetValue(node)))
                         return true;
                 return false;

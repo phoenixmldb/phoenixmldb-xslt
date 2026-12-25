@@ -176,17 +176,8 @@ internal static class CompiledNameResolution
         return new TypeWalk(true, ReferenceFields(t).Where(f => CanReachName(f.FieldType)).ToArray());
     }
 
-    private static IEnumerable<FieldInfo> ReferenceFields(Type t)
-    {
-        for (var type = t; type is not null && type != typeof(object); type = type.BaseType)
-        {
-            foreach (var f in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
-            {
-                if (!f.FieldType.IsValueType && f.FieldType != typeof(string) && f.FieldType != typeof(Uri))
-                    yield return f;
-            }
-        }
-    }
+    private static IEnumerable<FieldInfo> ReferenceFields(Type t) =>
+        AotAstReflection.ReferenceFields(t);
 
     /// <summary>
     /// Whether a value of a field declared as <paramref name="declared"/> can lead the walk to a
