@@ -89,7 +89,7 @@ tests/insn/apply-imports/_apply-imports-test-set.xml	1	1
 tests/insn/apply-templates/_apply-templates-test-set.xml	38	38
 tests/insn/assert/_assert-test-set.xml	9	9
 tests/insn/attribute/_attribute-test-set.xml	28	28
-tests/insn/call-template/_call-template-test-set.xml	40	41
+tests/insn/call-template/_call-template-test-set.xml	41	41
 tests/insn/choose/_choose-test-set.xml	55	55
 tests/insn/construct-node/_construct-node-test-set.xml	34	34
 tests/insn/copy/_copy-test-set.xml	144	144
@@ -216,10 +216,10 @@ tests/strm/sx-TreatExpr/_sx-TreatExpr-test-set.xml	36	36
 tests/strm/sx-UnionExpr/_sx-UnionExpr-test-set.xml	74	74
 tests/type/arrays/_arrays-test-set.xml	62	62
 tests/type/boolean/_boolean-test-set.xml	112	112
-tests/type/date/_date-test-set.xml	129	130
+tests/type/date/_date-test-set.xml	128	130
 tests/type/maps/_maps-test-set.xml	50	50
 tests/type/namespace/_namespace-test-set.xml	188	188
 tests/type/node/_node-test-set.xml	31	31
 tests/type/notation/_notation-test-set.xml	23	23
 tests/type/string/_string-test-set.xml	136	136
-tests/type/type/_type-test-set.xml	73	74
+tests/type/type/_type-test-set.xml	74	74

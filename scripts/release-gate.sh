@@ -67,12 +67,19 @@ rm -rf "$OUT"; mkdir -p "$OUT/tools" "$OUT/runs"
 # ── Tools ─────────────────────────────────────────────────────────────────────────────────
 # Published tools install into a private tool-path, so the gate never touches the user's global
 # tools and always tests exactly what nuget.org serves.
+# install_tool RETURNS (never exits): a function that calls `exit` ends the whole script before a
+# caller's `|| true` runs, so an optional install could stop the gate. The xslt tool is required
+# (`|| exit 2`). The xquery4 tool is optional: when its version is not on nuget.org, the gate
+# says so on stderr and the .xq cases are skipped, as with --cand-local.
 install_tool() { # id version dir
   dotnet tool install --tool-path "$3" "$1" --version "$2" >/dev/null 2>&1 \
-    || { echo "cannot install $1 $2 from nuget.org" >&2; exit 2; }
+    || { echo "cannot install $1 $2 from nuget.org" >&2; return 2; }
 }
-install_tool xslt "$BASE" "$OUT/tools/base"
-install_tool xquery4 "$BASE" "$OUT/tools/base" 2>/dev/null || true
+optional_tool() { # id version dir
+  install_tool "$@" || echo "NOTE: $1 $2 is not installed; this arm runs no .xq cases" >&2
+}
+install_tool xslt "$BASE" "$OUT/tools/base" || exit 2
+optional_tool xquery4 "$BASE" "$OUT/tools/base"
 BX="$OUT/tools/base/xslt"; BQ="$OUT/tools/base/xquery"
 if [ "$CAND_LOCAL" = 1 ]; then
   echo "building candidate CLI from $ROOT ..."
@@ -90,8 +97,8 @@ if [ "$CAND_LOCAL" = 1 ]; then
   CAND_LABEL="local $(git -C "$ROOT" rev-parse --short HEAD)"
   [ "$CAND_DEV" = 1 ] && CAND_LABEL="$CAND_LABEL (dev: xquery $(git -C "$WS/phoenixmldb-xquery" rev-parse --short HEAD), core $(git -C "$WS/phoenixmldb-core" rev-parse --short HEAD))"
 else
-  install_tool xslt "$CAND" "$OUT/tools/cand"
-  install_tool xquery4 "$CAND" "$OUT/tools/cand" 2>/dev/null || true
+  install_tool xslt "$CAND" "$OUT/tools/cand" || exit 2
+  optional_tool xquery4 "$CAND" "$OUT/tools/cand"
   CX="$OUT/tools/cand/xslt"; CQ="$OUT/tools/cand/xquery"
   CAND_LABEL="$CAND"
 fi
