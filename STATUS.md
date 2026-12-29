@@ -1,6 +1,6 @@
 # Status
 
-Generated 2026-12-29 01:58 UTC by `scripts/status.sh`. Do not edit by hand.
+Generated 2026-12-29 15:09 UTC by `scripts/status.sh`. Do not edit by hand.
 
 ## Packages
 
@@ -16,9 +16,9 @@ Generated 2026-12-29 01:58 UTC by `scripts/status.sh`. Do not edit by hand.
 
 | repo | open issues | open PRs |
 |---|---|---|
-| phoenixmldb-core | 3 | 0 |
-| phoenixmldb-xquery | 5 | 0 |
-| phoenixmldb-xslt | 12 | 0 |
+| phoenixmldb-core | 3 | 1 |
+| phoenixmldb-xquery | 5 | 1 |
+| phoenixmldb-xslt | 12 | 1 |
 | phoenixmldb-cli | unreadable | unreadable |
 
 ### Open issues
@@ -54,6 +54,18 @@ Generated 2026-12-29 01:58 UTC by `scripts/status.sh`. Do not edit by hand.
 
 ### Open PRs
 
+**phoenixmldb-core**
+
+- [71] ci: a tag no longer signs or publishes packages
+
+**phoenixmldb-xquery**
+
+- [482] ci: a tag no longer signs or publishes packages
+
+**phoenixmldb-xslt**
+
+- [696] ci: a v* tag no longer signs or publishes packages
+
 ## Defect register
 
 `BUGS.md`: **206** entries, **22** marked OPEN. It spans repos deliberately —
@@ -86,12 +98,9 @@ the engines are split but the defects are not.
 
 Figures are only as good as their provenance, so each carries how and when it was measured.
 
-- **W3C XSLT 3.0 — 11483/11522 (99.66%)** across 225 test-sets,
+- **W3C XSLT 3.0 — 11484/11522 (99.67%)** across 225 test-sets,
   from the committed per-set baseline, Release build. A ratchet, not a live run: it
   records what each set reaches every time.
-- **The denominator moved since the previous baseline revision: XSLT 11528 -> 11522.** A percentage
-  change across this revision is partly or wholly cases entering or leaving the count,
-  NOT necessarily the engine. Compare pass counts, not percentages, across this line.
 - **W3C QT3 / XQuery** — 99.90% — 31,294 / 31,325 across all 428 catalog test-sets, measured 2026-11-02, Release build.
   Verified reproducible from two checkout paths with different execution
   orders. Source: `phoenixmldb-xquery/docs/CONFORMANCE.md`.
