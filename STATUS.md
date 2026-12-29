@@ -1,6 +1,6 @@
 # Status
 
-Generated 2026-12-28 16:52 UTC by `scripts/status.sh`. Do not edit by hand.
+Generated 2026-12-29 01:58 UTC by `scripts/status.sh`. Do not edit by hand.
 
 ## Packages
 
@@ -16,9 +16,9 @@ Generated 2026-12-28 16:52 UTC by `scripts/status.sh`. Do not edit by hand.
 
 | repo | open issues | open PRs |
 |---|---|---|
-| phoenixmldb-core | 3 | 1 |
-| phoenixmldb-xquery | 5 | 1 |
-| phoenixmldb-xslt | 12 | 1 |
+| phoenixmldb-core | 3 | 0 |
+| phoenixmldb-xquery | 5 | 0 |
+| phoenixmldb-xslt | 12 | 0 |
 | phoenixmldb-cli | unreadable | unreadable |
 
 ### Open issues
@@ -53,18 +53,6 @@ Generated 2026-12-28 16:52 UTC by `scripts/status.sh`. Do not edit by hand.
 - [13] Backlog triage: 37 failing W3C XSLT cases (11,485/11,522 applicable pass)
 
 ### Open PRs
-
-**phoenixmldb-core**
-
-- [70] ci: sign NuGet packages with Azure Artifact Signing
-
-**phoenixmldb-xquery**
-
-- [481] ci: sign NuGet packages with Azure Artifact Signing
-
-**phoenixmldb-xslt**
-
-- [694] ci: sign NuGet packages with Azure Artifact Signing
 
 ## Defect register
 
