@@ -1,6 +1,6 @@
 # Status
 
-Generated 2026-12-29 15:09 UTC by `scripts/status.sh`. Do not edit by hand.
+Generated 2026-12-29 23:45 UTC by `scripts/status.sh`. Do not edit by hand.
 
 ## Packages
 
@@ -17,7 +17,7 @@ Generated 2026-12-29 15:09 UTC by `scripts/status.sh`. Do not edit by hand.
 | repo | open issues | open PRs |
 |---|---|---|
 | phoenixmldb-core | 3 | 1 |
-| phoenixmldb-xquery | 5 | 1 |
+| phoenixmldb-xquery | 5 | 2 |
 | phoenixmldb-xslt | 12 | 1 |
 | phoenixmldb-cli | unreadable | unreadable |
 
@@ -60,6 +60,7 @@ Generated 2026-12-29 15:09 UTC by `scripts/status.sh`. Do not edit by hand.
 
 **phoenixmldb-xquery**
 
+- [483] test: Lucene.Net 4.8.0-beta00018 for the analyzer parity tests
 - [482] ci: a tag no longer signs or publishes packages
 
 **phoenixmldb-xslt**
