@@ -350,7 +350,10 @@ host maps, do not change. It requires PhoenixmlDb.XQuery 3.2.0 (GHSA-v27x-ffg3-3
   body gets the default namespace in scope (#512); `xsl:text` and elements together in a parameter
   body are all kept, in order (#513); attributes from an attribute set stay on their element in a
   variable body (#514). A local `xsl:param` or `xsl:with-param` whose body is only text gives a
-  document node, as `xsl:variable` does (#515).
+  document node, as `xsl:variable` does (#515). A parameter body now has its own namespace
+  scope, as a variable body has, so when its value is copied into an element that already
+  declares a namespace (`<xsl:copy-of select="$p"/>`), the copied elements do not declare it
+  again (#512). The result is the same after canonicalization; only the serialized bytes change.
 - `generate-id()` gives a different id for each node (#517). The form of an id changes.
 - `fn:analyze-string()` returns an element with no parent, so `analyze-string($s, $re)/*` works,
   and `parse-xml-fragment("<b/><c/>")/*` gives two elements (#554).
