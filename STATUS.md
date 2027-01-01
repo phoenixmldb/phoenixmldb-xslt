@@ -1,6 +1,6 @@
 # Status
 
-Generated 2026-12-31 23:41 UTC by `scripts/status.sh`. Do not edit by hand.
+Generated 2027-01-01 15:04 UTC by `scripts/status.sh`. Do not edit by hand.
 
 ## Packages
 
@@ -16,7 +16,7 @@ Generated 2026-12-31 23:41 UTC by `scripts/status.sh`. Do not edit by hand.
 
 | repo | open issues | open PRs |
 |---|---|---|
-| phoenixmldb-core | 3 | 0 |
+| phoenixmldb-core | 4 | 0 |
 | phoenixmldb-xquery | 5 | 0 |
 | phoenixmldb-xslt | 12 | 0 |
 | phoenixmldb-cli | unreadable | unreadable |
@@ -25,6 +25,7 @@ Generated 2026-12-31 23:41 UTC by `scripts/status.sh`. Do not edit by hand.
 
 **phoenixmldb-core**
 
+- [72] Load XDocument / XmlNode directly, with a map back to the source nodes
 - [66] XdmValue: factories for xs:date and xs:time that keep a timezone
 - [64] Performance: avoid a 256 MiB-stack OS thread per XInclude expansion
 - [62] Performance: avoid eagerly duplicating ancestor string values during XML parsing
